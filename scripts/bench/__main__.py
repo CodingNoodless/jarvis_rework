@@ -1,0 +1,73 @@
+"""Model benchmark harness.
+
+    uv run python -m scripts.bench run --smoke     # tiny model, synthetic clips, ~10 min
+    uv run python -m scripts.bench run             # full run (needs recorded clips + downloads)
+    uv run python -m scripts.bench download        # fetch every pinned candidate, nothing else
+    uv run python -m scripts.bench report <run_dir>
+    uv run python -m scripts.bench.record_clips --help
+
+Paths come from JARVIS_DATA_DIR (default D:\\jarvis-data).
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from scripts.bench import report
+from scripts.bench.config import get_paths, load_config
+from scripts.bench.download import fetch_llm, fetch_stt, fetch_tts
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m scripts.bench", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)  # fmt: skip
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("--smoke", action="store_true")
+    r.add_argument("--force-ram", action="store_true", help="run main models even if RAM is short")
+    r.add_argument("--data-dir", type=Path, default=None)
+    d = sub.add_parser("download")
+    d.add_argument("--smoke", action="store_true")
+    d.add_argument("--data-dir", type=Path, default=None)
+    rp = sub.add_parser("report")
+    rp.add_argument("run_dir", type=Path)
+    rp.add_argument("--smoke", action="store_true")
+    args = ap.parse_args(argv)
+
+    if args.cmd == "report":
+        print(report.write_reports(args.run_dir, smoke=args.smoke))
+        return 0
+
+    cfg = load_config()
+    paths = get_paths(args.data_dir)
+
+    if args.cmd == "download":
+        llms = cfg.llms("smoke") if args.smoke else [m for m in cfg.llm if m.role != "smoke"]
+        stts = [s for s in cfg.stt if s.id == "small.en"] if args.smoke else cfg.stt
+        for m in llms:
+            fetch_llm(paths, m)
+        for s in stts:
+            fetch_stt(paths, s)
+        fetch_tts(paths, cfg)
+        return 0
+
+    from scripts.bench.run import RunOptions, run
+
+    if args.smoke:
+        opts = RunOptions(
+            smoke=True, tool_limit=3, refusal_limit=3, quality_limit=1, reps=3, stt_reps=3,
+            force_ram=args.force_ram,
+        )  # fmt: skip
+    else:
+        opts = RunOptions(
+            smoke=False, tool_limit=None, refusal_limit=None, quality_limit=None, reps=5,
+            stt_reps=5, force_ram=args.force_ram,
+        )  # fmt: skip
+    summary = run(cfg, paths, opts)
+    print(f"\nSummary: {summary}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

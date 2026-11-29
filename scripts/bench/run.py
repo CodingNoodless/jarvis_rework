@@ -1,0 +1,332 @@
+"""Benchmark orchestration. Results accumulate in <run_dir>/results.json after every stage."""
+
+from __future__ import annotations
+
+import json
+import os
+import platform
+import subprocess
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import psutil
+
+from scripts.bench import report
+from scripts.bench.audio import Clip, load_manifest
+from scripts.bench.config import (
+    REPO_ROOT,
+    BenchConfig,
+    LLMCandidate,
+    Paths,
+    STTCandidate,
+)
+from scripts.bench.download import fetch_llm, fetch_stt, fetch_tts
+from scripts.bench.llama_server import LlamaServer, Placement, llama_bench
+from scripts.bench.llm_bench import VOICE_SYSTEM, VOICE_TURNS, chat_stream, ttft_suite
+from scripts.bench.metrics import median, summarize
+from scripts.bench.quality_eval import run_quality_eval
+from scripts.bench.refusal_eval import run_refusal_eval
+from scripts.bench.sampler import MIB, MemorySampler, vram_total_mib, vram_used_mib
+from scripts.bench.stt_bench import add_cuda_dlls, bench_stt_model, load_whisper, transcribe
+from scripts.bench.tools_eval import load_tools, run_tools_eval
+from scripts.bench.tts_bench import bench_tts_variant, synthesize_clips
+
+FAST_PORT = 8091
+MAIN_PORT = 8092
+RAM_MARGIN_MIB = 2048
+SPILL_TTFT_RATIO = 1.5
+
+
+@dataclass
+class RunOptions:
+    smoke: bool
+    tool_limit: int | None
+    refusal_limit: int | None
+    quality_limit: int | None
+    reps: int
+    stt_reps: int
+    force_ram: bool = False
+
+
+class Run:
+    def __init__(self, cfg: BenchConfig, paths: Paths, opts: RunOptions) -> None:
+        self.cfg = cfg
+        self.paths = paths
+        self.opts = opts
+        self.dir = paths.new_run_dir("smoke" if opts.smoke else "full")
+        self.bin = paths.llama_cpp_dir(cfg.llama_cpp.tag)
+        self.results: dict[str, Any] = {"meta": self._meta(), "fast": {}, "main": {}, "coload": []}
+        add_cuda_dlls(self.bin)
+        self.save()
+
+    # --- bookkeeping ---------------------------------------------------------------------------
+
+    def _meta(self) -> dict[str, Any]:
+        def cmd(*a: str) -> str:
+            try:
+                return subprocess.run(a, capture_output=True, text=True, timeout=30).stdout.strip()
+            except OSError:
+                return ""
+
+        gpu = cmd(
+            "nvidia-smi", "--query-gpu=name,driver_version,memory.total", "--format=csv,noheader"
+        )
+        return {
+            "started": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "smoke": self.opts.smoke,
+            "host": platform.node(),
+            "os": platform.platform(),
+            "cpu": platform.processor(),
+            "ram_total_gb": round(psutil.virtual_memory().total / 2**30, 1),
+            "gpu": gpu,
+            "llama_cpp": self.cfg.llama_cpp.model_dump(),
+            "git_commit": cmd("git", "-C", str(REPO_ROOT), "rev-parse", "--short", "HEAD"),
+            "data_dir": str(self.paths.data_dir),
+            "options": self.opts.__dict__,
+        }
+
+    def save(self) -> None:
+        (self.dir / "results.json").write_text(json.dumps(self.results, indent=2), encoding="utf-8")
+
+    def log(self, msg: str) -> None:
+        print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+    def check_ram(self, need_gb: float, what: str) -> dict[str, float]:
+        avail = psutil.virtual_memory().available / MIB
+        need = need_gb * 1024 + RAM_MARGIN_MIB
+        info = {"available_mib": avail, "needed_mib": need}
+        if avail < need and not self.opts.force_ram:
+            raise MemoryError(
+                f"{what}: needs ~{need / 1024:.1f} GB free RAM, "
+                f"only {avail / 1024:.1f} GB available. "
+                "Close apps (see report) or pass --force-ram to measure anyway (results will page)."
+            )
+        return info
+
+    # --- stages --------------------------------------------------------------------------------
+
+    def baseline(self) -> None:
+        vm = psutil.virtual_memory()
+        self.results["baseline"] = {
+            "vram_used_mib": vram_used_mib(),
+            "vram_total_mib": vram_total_mib(),
+            "ram_used_mib": (vm.total - vm.available) / MIB,
+            "ram_available_mib": vm.available / MIB,
+        }
+        self.save()
+
+    def tts(self) -> dict[str, Path]:
+        files = fetch_tts(self.paths, self.cfg)
+        rows = []
+        for v in self.cfg.tts.variant:
+            self.log(f"TTS {v.id}")
+            rows.append(
+                bench_tts_variant(
+                    v.id, files[v.id], files["voices"], self.cfg.tts.voice, self.cfg.tts.lang
+                )
+            )
+        self.results["tts"] = rows
+        self.save()
+        return files
+
+    def clips(self, tts_files: dict[str, Path]) -> list[tuple[Clip, Path]]:
+        manifest = load_manifest()
+        if self.opts.smoke:
+            self.log("Synthesizing smoke-test clips with Kokoro (synthetic: optimistic WER)")
+            desk = [Clip(c.id, "synthetic", c.text) for c in manifest if c.tag == "desk-mic"]
+            out = synthesize_clips(
+                tts_files[self.cfg.tts.variant[0].id], tts_files["voices"],
+                self.cfg.tts.voice, self.cfg.tts.lang, desk, self.dir / "clips",
+            )  # fmt: skip
+        else:
+            out = [
+                (c, c.path(self.paths.stt_clips))
+                for c in manifest
+                if c.path(self.paths.stt_clips).exists()
+            ]
+            missing = [
+                c.id
+                for c in manifest
+                if c.tag == "desk-mic" and not c.path(self.paths.stt_clips).exists()
+            ]
+            if missing:
+                raise FileNotFoundError(
+                    f"Missing recorded clips {missing}; "
+                    "run: uv run python -m scripts.bench.record_clips"
+                )
+        self.results["clips"] = [{"id": c.id, "tag": c.tag, "path": str(p)} for c, p in out]
+        self.save()
+        return out
+
+    def stt(self, cands: list[STTCandidate], clips: list[tuple[Clip, Path]]) -> None:
+        rows = []
+        for s in cands:
+            d = fetch_stt(self.paths, s)
+            self.log(f"STT {s.id}")
+            rows.append(bench_stt_model(d, s, clips, reps=self.opts.stt_reps))
+        self.results["stt"] = rows
+        self.save()
+
+    def _server(self, m: LLMCandidate, port: int, placement: Placement) -> LlamaServer:
+        model = fetch_llm(self.paths, m)
+        return LlamaServer(
+            self.bin,
+            self.cfg.llama_cpp,
+            model,
+            port,
+            placement,
+            self.dir / f"server-{m.id}-{port}.log",
+        )
+
+    def _llm_evals(self, m: LLMCandidate, server: LlamaServer, quality: bool) -> dict[str, Any]:
+        tools = load_tools()
+        out: dict[str, Any] = {}
+        self.log(f"  {m.id}: time to first token")
+        out["ttft"] = ttft_suite(server.url, server.count_tokens, tools, reps=self.opts.reps)
+        self.log(f"  {m.id}: tool calling")
+        out["tools"] = run_tools_eval(server.url, limit=self.opts.tool_limit)
+        self.log(f"  {m.id}: refusals")
+        out["refusal"] = run_refusal_eval(server.url, limit=self.opts.refusal_limit)
+        tps = [i["gen_tps"] for i in out["refusal"]["items"] if i.get("gen_tps")]
+        if quality:
+            self.log(f"  {m.id}: quality prompts")
+            out["quality"] = run_quality_eval(server.url, limit=self.opts.quality_limit)
+            tps += [a["gen_tps"] for a in out["quality"]["answers"] if a.get("gen_tps")]
+        out["server_gen_tps"] = summarize(tps) if tps else None
+        return out
+
+    def llm(
+        self, m: LLMCandidate, role: str, placement: Placement, port: int, quality: bool
+    ) -> None:
+        self.log(f"LLM {m.id} ({role}, {placement})")
+        model = fetch_llm(self.paths, m)
+        entry: dict[str, Any] = {
+            "id": m.id,
+            "repo": m.repo,
+            "file": m.file,
+            "revision": m.revision,
+            "placement": placement,
+        }
+        if role == "main":
+            entry["ram_check"] = self.check_ram(m.size_gb, m.id)
+        self.log(f"  {m.id}: llama-bench")
+        entry["llama_bench"] = llama_bench(self.bin, self.cfg.llama_cpp, model, placement, reps=3)
+        with MemorySampler(vram_baseline_mib=self.results["baseline"]["vram_used_mib"]) as s:
+            s.watch("harness", os.getpid())
+            with self._server(m, port, placement) as server:
+                s.watch("llama-server", server.pid)
+                entry["load_s"] = server.load_s
+                entry.update(self._llm_evals(m, server, quality))
+        entry["memory"] = s.stats.to_dict()
+        self.results[role][m.id] = entry
+        self.save()
+
+    def coload(self, fast: LLMCandidate, s: STTCandidate, clips: list[tuple[Clip, Path]]) -> None:
+        self.log(f"Co-load {fast.id} + {s.id}")
+        tools = load_tools()
+        sys_msg = {"role": "system", "content": VOICE_SYSTEM}
+        desk = [(c, p) for c, p in clips if c.tag in ("desk-mic", "synthetic")]
+        from scripts.bench.audio import read_wav
+
+        audios = [read_wav(p) for _, p in desk]
+        stt_ms: list[float] = []
+        ttft: list[float] = []
+        clause: list[float] = []
+        with MemorySampler(vram_baseline_mib=self.results["baseline"]["vram_used_mib"]) as smp:
+            smp.watch("harness", os.getpid())
+            with self._server(fast, FAST_PORT, "gpu") as server:
+                smp.watch("llama-server", server.pid)
+                whisper = load_whisper(fetch_stt(self.paths, s), s.compute_type)
+                transcribe(whisper, audios[0])
+                chat_stream(
+                    server.url,
+                    [sys_msg, {"role": "user", "content": "Hello."}],
+                    tools=tools,
+                    max_tokens=8,
+                )
+                for i in range(max(self.opts.reps, len(audios))):
+                    _, ms = transcribe(whisper, audios[i % len(audios)])
+                    r = chat_stream(
+                        server.url,
+                        [sys_msg, {"role": "user", "content": VOICE_TURNS[i % len(VOICE_TURNS)]}],
+                        tools=tools, max_tokens=48,
+                    )  # fmt: skip
+                    stt_ms.append(ms)
+                    if r.ttft_ms is not None:
+                        ttft.append(r.ttft_ms)
+                    if r.first_clause_ms is not None:
+                        clause.append(r.first_clause_ms)
+                del whisper
+        mem = smp.stats.to_dict()
+        solo = (
+            self.results["fast"]
+            .get(fast.id, {})
+            .get("ttft", {})
+            .get("voice", {})
+            .get("ttft_ms", {})
+        )
+        solo_med = solo.get("median")
+        total = smp.stats.vram_total_mib or 0.0
+        peak = smp.stats.vram_peak_mib or 0.0
+        spill_reasons: list[str] = []
+        if peak and total and peak >= total - 100:
+            spill_reasons.append("VRAM within 100 MiB of total")
+        if solo_med and ttft and median(ttft) > SPILL_TTFT_RATIO * solo_med:
+            spill_reasons.append(f"co-load first token > {SPILL_TTFT_RATIO}x solo")
+        self.results["coload"].append(
+            {
+                "fast": fast.id,
+                "stt": s.id,
+                "stt_final_ms": summarize(stt_ms),
+                "voice_ttft_ms": summarize(ttft) if ttft else None,
+                "voice_first_clause_ms": summarize(clause) if clause else None,
+                "memory": mem,
+                "possible_spill": spill_reasons,
+            }
+        )
+        self.save()
+
+    def main_with_residents(
+        self, mains: list[LLMCandidate], fast: LLMCandidate, s: STTCandidate
+    ) -> None:
+        """Main models measured in their real setup: fast model + STT stay resident on the GPU."""
+        self.results["residents"] = {"fast": fast.id, "stt": s.id}
+        with self._server(fast, FAST_PORT, "gpu"):
+            whisper = load_whisper(fetch_stt(self.paths, s), s.compute_type)
+            try:
+                for m in mains:
+                    self.llm(m, "main", "fit", MAIN_PORT, quality=True)
+            finally:
+                del whisper
+
+    def finish(self) -> Path:
+        self.results["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        self.save()
+        return report.write_reports(self.dir, smoke=self.opts.smoke)
+
+
+def run(cfg: BenchConfig, paths: Paths, opts: RunOptions) -> Path:
+    r = Run(cfg, paths, opts)
+    r.log(f"Run dir: {r.dir}")
+    r.baseline()
+    tts_files = r.tts()
+    clips = r.clips(tts_files)
+    stt_cands = [s for s in cfg.stt if s.id == "small.en"] if opts.smoke else cfg.stt
+    r.stt(stt_cands, clips)
+
+    fasts = cfg.llms("smoke") if opts.smoke else cfg.llms("fast")
+    mains = cfg.llms("smoke") if opts.smoke else cfg.llms("main")
+    for m in fasts:
+        r.llm(m, "fast", "gpu", FAST_PORT, quality=False)
+    for m in fasts:
+        for s in stt_cands:
+            r.coload(m, s, clips)
+
+    pick = report.pick_fast_and_stt(r.results)
+    fast_res = next(m for m in fasts if m.id == pick["fast"])
+    stt_res = next(s for s in stt_cands if s.id == pick["stt"])
+    r.log(f"Residents for main-model runs: {fast_res.id} + {stt_res.id}")
+    r.main_with_residents(mains, fast_res, stt_res)
+    return r.finish()

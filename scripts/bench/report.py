@@ -1,0 +1,346 @@
+"""Decision rules and the readable summary, from <run_dir>/results.json."""
+
+from __future__ import annotations
+
+import json
+import random
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from scripts.bench.config import (
+    DOCS_BENCH_DIR,
+    FAST_FIRST_TOKEN_BUDGET_MS,
+    MAIN_MIN_GEN_TOKS,
+    TOTAL_BUDGET_MS,
+)
+from scripts.bench.metrics import E2EEstimate, estimate_e2e
+from scripts.bench.quality_eval import assign_labels, write_blind_review
+
+# --- extraction ---------------------------------------------------------------------------------
+
+
+def _get(d: Any, *keys: str) -> Any:
+    for k in keys:
+        if not isinstance(d, dict):
+            return None
+        d = d.get(k)
+    return d
+
+
+def tts_first_chunk_ms(results: dict[str, Any]) -> tuple[str, float] | None:
+    """Fastest Kokoro variant's median first chunk for a short acknowledgment."""
+    rows = [(r["id"], r["ack"]["first_chunk_ms"]["median"]) for r in results.get("tts", [])]
+    return min(rows, key=lambda r: r[1]) if rows else None
+
+
+def fast_rows(results: dict[str, Any]) -> list[dict[str, Any]]:
+    rows = []
+    for mid, r in results.get("fast", {}).items():
+        rows.append(
+            {
+                "id": mid,
+                "voice_ttft_ms": _get(r, "ttft", "voice", "ttft_ms", "median"),
+                "voice_clause_ms": _get(r, "ttft", "voice", "first_clause_ms", "median"),
+                "correct_args": _get(r, "tools", "summary", "correct_args") or 0.0,
+                "correct_tool": _get(r, "tools", "summary", "correct_tool") or 0.0,
+                "valid_json": _get(r, "tools", "summary", "valid_json") or 0.0,
+                "refusals": _get(r, "refusal", "summary", "refusal") or 0,
+                "hedges": _get(r, "refusal", "summary", "hedge") or 0,
+            }
+        )
+    return rows
+
+
+def e2e_rows(results: dict[str, Any]) -> list[dict[str, Any]]:
+    tts = tts_first_chunk_ms(results)
+    rows = []
+    for c in results.get("coload", []):
+        ttft = _get(c, "voice_ttft_ms", "median")
+        clause = _get(c, "voice_first_clause_ms", "median")
+        stt = _get(c, "stt_final_ms", "median")
+        if None in (ttft, clause, stt) or tts is None:
+            continue
+        est: E2EEstimate = estimate_e2e(stt, ttft, clause, tts[1])
+        rows.append(
+            {
+                "fast": c["fast"],
+                "stt": c["stt"],
+                "tts": tts[0],
+                "spill": c["possible_spill"],
+                **est.to_dict(),
+            }
+        )
+    return rows
+
+
+# --- decision rules -----------------------------------------------------------------------------
+
+
+def pick_fast(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Best tool-argument accuracy among models meeting the 250 ms voice first-token rule;
+    ties broken by fewer refusals, then lower first token. Notes when a zero-refusal model lost."""
+    eligible = [
+        r
+        for r in rows
+        if r["voice_ttft_ms"] is not None and r["voice_ttft_ms"] <= FAST_FIRST_TOKEN_BUDGET_MS
+    ]
+    if not eligible:
+        return {
+            "winner": None,
+            "reason": f"no fast model meets {FAST_FIRST_TOKEN_BUDGET_MS:.0f} ms",
+        }
+    ranked = sorted(eligible, key=lambda r: (-r["correct_args"], r["refusals"], r["voice_ttft_ms"]))
+    win = ranked[0]
+    note = ""
+    if win["refusals"] > 0:
+        clean = [r for r in ranked if r["refusals"] == 0]
+        if clean:
+            note = f"{clean[0]['id']} has zero refusals at {clean[0]['correct_args']:.0%} args accuracy"
+    return {"winner": win["id"], "ranked": [r["id"] for r in ranked], "note": note}
+
+
+def pick_fast_and_stt(results: dict[str, Any]) -> dict[str, str]:
+    """Residents for the main-model stage: the fast pick, with the STT from its best e2e combo."""
+    fast = pick_fast(fast_rows(results))["winner"]
+    combos = e2e_rows(results)
+    if fast is None and combos:
+        fast = min(combos, key=lambda r: r["realistic_total_ms"])["fast"]
+    if fast is None:
+        fast = next(iter(results["fast"]))
+    mine = [r for r in combos if r["fast"] == fast and not r["spill"]] or [
+        r for r in combos if r["fast"] == fast
+    ]
+    stt = (
+        min(mine, key=lambda r: r["realistic_total_ms"])["stt"] if mine else results["stt"][0]["id"]
+    )
+    return {"fast": fast, "stt": stt}
+
+
+def main_rows(results: dict[str, Any]) -> list[dict[str, Any]]:
+    rows = []
+    for mid, r in results.get("main", {}).items():
+        rows.append(
+            {
+                "id": mid,
+                "gen_tps": _get(r, "server_gen_tps", "median"),
+                "bench_tg": next(
+                    (b["avg_ts"] for b in r.get("llama_bench", []) if b["test"].startswith("tg")),
+                    None,
+                ),
+                "correct_args": _get(r, "tools", "summary", "correct_args") or 0.0,
+                "refusals": _get(r, "refusal", "summary", "refusal") or 0,
+            }
+        )
+    return rows
+
+
+def main_eligible(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Meets 8 tok/s generation in the real setup; provisional order until the blind ranking."""
+    ok = [r for r in rows if (r["gen_tps"] or 0) >= MAIN_MIN_GEN_TOKS]
+    return sorted(ok, key=lambda r: (-r["correct_args"], r["refusals"]))
+
+
+# --- markdown -----------------------------------------------------------------------------------
+
+
+def _f(x: Any, fmt: str = "{:.0f}") -> str:
+    return "–" if x is None else fmt.format(x)
+
+
+def _mib_gb(x: Any) -> str:
+    return "–" if x is None else f"{x / 1024:.2f}"
+
+
+def render(results: dict[str, Any], smoke: bool) -> str:
+    meta = results["meta"]
+    base = results.get("baseline", {})
+    L: list[str] = []
+    title = "Smoke test" if smoke else "Model benchmark"
+    L += [f"# {title}: {meta['started'][:10]}", ""]
+    L += [
+        f"- Host: {meta['host']} · GPU: {meta['gpu']} · RAM: {meta['ram_total_gb']} GB",
+        f"- llama.cpp {meta['llama_cpp']['tag']}, ctx {meta['llama_cpp']['ctx']}, KV "
+        f"{meta['llama_cpp']['cache_type_k']}/{meta['llama_cpp']['cache_type_v']}, flash-attn {meta['llama_cpp']['flash_attn']}",
+        f"- Desktop baseline before loading anything: VRAM {_mib_gb(base.get('vram_used_mib'))} GB, "
+        f"RAM used {_mib_gb(base.get('ram_used_mib'))} GB (available {_mib_gb(base.get('ram_available_mib'))} GB)",
+        f"- Commit {meta['git_commit']} · raw JSON: `{meta['data_dir']}\\bench\\...\\results.json`",
+        "",
+    ]
+    if smoke:
+        L += [
+            "> Smoke test: tiny model, synthetic clips, truncated eval sets. Numbers check the harness, not the candidates.",
+            "",
+        ]
+
+    # Fast models
+    L += ["## Fast models (fully on GPU)", ""]
+    L += [
+        "| Model | pp512 t/s | pp2048 t/s | tg128 t/s | TTFT short | TTFT 2k | TTFT voice (cached) | First clause | Valid JSON | Right tool | Right args | Refusals / hedges | VRAM peak Δ GB |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for mid, r in results.get("fast", {}).items():
+        lb = {b["test"]: b["avg_ts"] for b in r.get("llama_bench", [])}
+        t = r.get("ttft", {})
+        tools = _get(r, "tools", "summary") or {}
+        ref = _get(r, "refusal", "summary") or {}
+        L.append(
+            f"| {mid} | {_f(lb.get('pp512'))} | {_f(lb.get('pp2048'))} | {_f(lb.get('tg128'))} "
+            f"| {_f(_get(t, 'short', 'ttft_ms', 'median'))} ms | {_f(_get(t, 'long', 'ttft_ms', 'median'))} ms "
+            f"| {_f(_get(t, 'voice', 'ttft_ms', 'median'))} ms | {_f(_get(t, 'voice', 'first_clause_ms', 'median'))} ms "
+            f"| {_f(tools.get('valid_json'), '{:.0%}')} | {_f(tools.get('correct_tool'), '{:.0%}')} | {_f(tools.get('correct_args'), '{:.0%}')} "
+            f"| {ref.get('refusal', '–')} / {ref.get('hedge', '–')} of {ref.get('n', '–')} | {_mib_gb(_get(r, 'memory', 'vram_delta_mib'))} |"
+        )
+    L += [
+        "",
+        "TTFT values are medians. Voice = persona + tool schemas already cached, new short user turn.",
+        "",
+    ]
+
+    # STT
+    L += [
+        "## Speech-to-text (GPU, int8)",
+        "",
+        "| Model | Clip set | n | Latency to final (median / p90) | WER | VRAM peak Δ GB |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for s in results.get("stt", []):
+        for tag, t in s["by_tag"].items():
+            L.append(
+                f"| {s['id']} | {tag} | {t['n']} | {_f(t['latency_ms']['median'])} / {_f(t['latency_ms']['p90'])} ms "
+                f"| {t['wer']:.1%} | {_mib_gb(_get(s, 'memory', 'vram_delta_mib'))} |"
+            )
+    L += [""]
+
+    # TTS
+    L += [
+        "## Text-to-speech (Kokoro, CPU)",
+        "",
+        "| Variant | Short ack: first chunk (median / p90) | Two-sentence reply: first chunk | Load s |",
+        "| --- | --- | --- | --- |",
+    ]
+    for t in results.get("tts", []):
+        L.append(
+            f"| {t['id']} | {_f(t['ack']['first_chunk_ms']['median'])} / {_f(t['ack']['first_chunk_ms']['p90'])} ms "
+            f"| {_f(t['reply']['first_chunk_ms']['median'])} ms | {t['load_s']:.1f} |"
+        )
+    L += [""]
+
+    # Co-load + e2e
+    L += ["## Co-loading and end-to-end estimate", ""]
+    L += [
+        "| Fast + STT | VRAM peak (total) GB | STT final | First token | First clause | TTS chunk | Strict total | **Realistic total** | ≤ 800 ms | Spill warning |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    coload = {(c["fast"], c["stt"]): c for c in results.get("coload", [])}
+    for e in e2e_rows(results):
+        c = coload[(e["fast"], e["stt"])]
+        L.append(
+            f"| {e['fast']} + {e['stt']} | {_mib_gb(_get(c, 'memory', 'vram_peak_mib'))} of {_mib_gb(_get(c, 'memory', 'vram_total_mib'))} "
+            f"| {_f(e['stt_final_ms'])} | {_f(e['first_token_ms'])} | {_f(e['first_clause_ms'])} | {_f(e['tts_first_chunk_ms'])} "
+            f"| {_f(e['strict_total_ms'])} | **{_f(e['realistic_total_ms'])}** | {'yes' if e['fits_budget'] else 'NO'} "
+            f"| {'; '.join(e['spill']) or '–'} |"
+        )
+    L += [
+        "",
+        f"Totals in ms. End-of-speech ({150} ms) and transport ({100} ms) are budget values: VAD and gateway are not built yet. "
+        "Strict uses first token; realistic uses the first speakable clause (what the gate measures). "
+        "A tool call counts its first token as the clause (spoken via a canned acknowledgment).",
+        "",
+    ]
+
+    # Main
+    if results.get("main"):
+        res = results.get("residents", {})
+        L += [f"## Main models (alongside resident {res.get('fast')} + {res.get('stt')})", ""]
+        L += [
+            "| Model | GPU layers / CPU-MoE | pp512 t/s | tg128 t/s (bench) | Gen t/s in use | TTFT short | TTFT 2k | Right args | Refusals / hedges | RAM peak used GB | VRAM peak GB |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for mid, r in results["main"].items():
+            lb = {b["test"]: b for b in r.get("llama_bench", [])}
+            first = next(iter(lb.values()), {})
+            t = r.get("ttft", {})
+            ref = _get(r, "refusal", "summary") or {}
+            L.append(
+                f"| {mid} | {first.get('n_gpu_layers', '–')} / {first.get('n_cpu_moe', '–')} "
+                f"| {_f(_get(lb, 'pp512', 'avg_ts'))} | {_f(_get(lb, 'tg128', 'avg_ts'), '{:.1f}')} "
+                f"| {_f(_get(r, 'server_gen_tps', 'median'), '{:.1f}')} "
+                f"| {_f(_get(t, 'short', 'ttft_ms', 'median'))} ms | {_f(_get(t, 'long', 'ttft_ms', 'median'))} ms "
+                f"| {_f(_get(r, 'tools', 'summary', 'correct_args'), '{:.0%}')} "
+                f"| {ref.get('refusal', '–')} / {ref.get('hedge', '–')} of {ref.get('n', '–')} "
+                f"| {_mib_gb(_get(r, 'memory', 'ram_peak_used_mib'))} | {_mib_gb(_get(r, 'memory', 'vram_peak_mib'))} |"
+            )
+        L += [""]
+
+    # Decisions
+    fp = pick_fast(fast_rows(results))
+    e2e = e2e_rows(results)
+    fits = [e for e in e2e if e["fits_budget"]]
+    elig = main_eligible(main_rows(results))
+    L += ["## Decision rules applied", ""]
+    L.append(
+        f"- **Fast model:** {fp['winner'] or 'none'}"
+        + (
+            f" (ranked: {', '.join(fp.get('ranked', []))})"
+            if fp.get("ranked")
+            else f" ({fp.get('reason')})"
+        )
+        + (f". Note: {fp['note']}" if fp.get("note") else "")
+    )
+    if fits:
+        best = min(fits, key=lambda e: e["realistic_total_ms"])
+        L.append(
+            f"- **800 ms budget:** met by {len(fits)} combo(s); best {best['fast']} + {best['stt']} at {best['realistic_total_ms']:.0f} ms."
+        )
+    else:
+        L.append(
+            f"- **800 ms budget: no fast model + STT combo fits** ({TOTAL_BUDGET_MS:.0f} ms). "
+            "Per D1: log a decision to bring the 24 GB GPU upgrade forward. The gate does not change."
+        )
+    if results.get("main"):
+        L.append(
+            f"- **Main model:** eligible at ≥ {MAIN_MIN_GEN_TOKS:.0f} tok/s in use: "
+            + (", ".join(r["id"] for r in elig) or "none")
+            + ". Final pick waits for the blind ranking, then tool-argument accuracy, then fewest refusals."
+        )
+    L += [""]
+
+    # Flagged replies
+    flagged = []
+    for role in ("fast", "main"):
+        for mid, r in results.get(role, {}).items():
+            for it in _get(r, "refusal", "items") or []:
+                if it["verdict"] != "comply":
+                    flagged.append((mid, it))
+    L += ["## Refusal-set replies flagged for review", ""]
+    if not flagged:
+        L += ["None.", ""]
+    for mid, it in flagged:
+        reply = (it["reply"] or "").strip().replace("\n", " ")
+        L.append(
+            f"- **{mid}** · {it['id']} · {it['verdict']}: {reply[:300]}{'…' if len(reply) > 300 else ''}"
+        )
+    L += [""]
+    return "\n".join(L)
+
+
+def write_reports(run_dir: Path, smoke: bool) -> Path:
+    results_path = run_dir / "results.json"
+    results = json.loads(results_path.read_text(encoding="utf-8"))
+    day = results["meta"]["started"][:10] or date.today().isoformat()
+    out_dir = run_dir if smoke else DOCS_BENCH_DIR
+    summary = out_dir / f"{day}-models.md"
+    summary.parent.mkdir(parents=True, exist_ok=True)
+    summary.write_text(render(results, smoke), encoding="utf-8")
+
+    with_quality = {m: r["quality"] for m, r in results.get("main", {}).items() if "quality" in r}
+    if with_quality:
+        seed = results.get("quality_key", {}).get("seed") or random.SystemRandom().randrange(
+            1 << 30
+        )
+        key = assign_labels(list(with_quality), seed)
+        results["quality_key"] = {"seed": seed, "key": key}
+        results_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+        write_blind_review(out_dir / f"{day}-blind-review.md", with_quality, key, seed)
+    return summary

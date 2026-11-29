@@ -1,0 +1,103 @@
+# Benchmark candidates. Revisions are pinned commit SHAs; downloads record sha256 in
+# $JARVIS_DATA_DIR/models/manifest.json. Re-pick at phase boundaries (plan: "swap tools, not goalposts").
+
+[llama_cpp]
+tag = "b12843"            # scripts/setup_llamacpp.ps1, CUDA 12.4 build (sm_75 OK)
+ctx = 8192
+cache_type_k = "q8_0"
+cache_type_v = "q8_0"
+flash_attn = "on"
+fit_target_mib = 256      # main models: VRAM margin left when --fit places layers/experts
+
+# --- Fast models: fully on GPU (-ngl all, --fit off) -----------------------------------------
+
+[[llm]]
+id = "qwen3-4b-abliterated"
+role = "fast"
+repo = "mradermacher/Qwen3-4B-abliterated-GGUF"
+file = "Qwen3-4B-abliterated.Q4_K_M.gguf"
+revision = "464211e8512b484f43fa720b2c57b78544ccb199"
+size_gb = 2.50
+
+[[llm]]
+id = "hermes3-llama3.2-3b"
+role = "fast"
+repo = "NousResearch/Hermes-3-Llama-3.2-3B-GGUF"
+file = "Hermes-3-Llama-3.2-3B.Q4_K_M.gguf"
+revision = "3cd927095d8cbab12c743f932aa63b6f7bbfa141"
+size_gb = 2.02
+
+[[llm]]
+id = "gemma3-4b-abliterated"
+role = "fast"
+repo = "mlabonne/gemma-3-4b-it-abliterated-GGUF"
+file = "gemma-3-4b-it-abliterated.q4_k_m.gguf"
+revision = "f2a8b16c531361cdf5e88e038858fc71b9030ef9"
+size_gb = 2.49
+
+# --- Main models: share the GPU with the resident fast model + STT (--fit on) ----------------
+
+[[llm]]
+id = "qwen3-30b-a3b-abliterated"
+role = "main"
+repo = "mradermacher/Qwen3-30B-A3B-abliterated-GGUF"
+file = "Qwen3-30B-A3B-abliterated.Q4_K_M.gguf"
+revision = "5eed9fdfc8dd2a614fa0f344befbb68d9e049978"
+size_gb = 18.56
+
+[[llm]]
+id = "qwen3-14b-abliterated"
+role = "main"
+repo = "mradermacher/Qwen3-14B-abliterated-GGUF"
+file = "Qwen3-14B-abliterated.Q4_K_M.gguf"
+revision = "53729450c82efabb1b3a00ea4637df10240b1719"
+size_gb = 9.00
+
+[[llm]]
+id = "hermes3-llama3.1-8b"
+role = "main"
+repo = "NousResearch/Hermes-3-Llama-3.1-8B-GGUF"
+file = "Hermes-3-Llama-3.1-8B.Q4_K_M.gguf"
+revision = "307a5dfb59aa38d88b6cfd32f44b8ad7c1da9fb8"
+size_gb = 4.92
+
+# --- Smoke test only --------------------------------------------------------------------------
+
+[[llm]]
+id = "qwen3-0.6b"
+role = "smoke"
+repo = "unsloth/Qwen3-0.6B-GGUF"
+file = "Qwen3-0.6B-Q4_K_M.gguf"
+revision = "50968a4468ef4233ed78cd7c3de230dd1d61a56b"
+size_gb = 0.40
+
+# --- Speech -----------------------------------------------------------------------------------
+
+[[stt]]
+id = "large-v3-turbo"
+repo = "dropbox-dash/faster-whisper-large-v3-turbo"   # formerly mobiuslabsgmbh/...
+revision = "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
+compute_type = "int8_float16"
+
+[[stt]]
+id = "small.en"
+repo = "Systran/faster-whisper-small.en"
+revision = "d1d751a5f8271d482d14ca55d9e2deeebbae577f"
+compute_type = "int8_float16"
+
+[tts]
+release_base = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
+voice = "bm_george"
+lang = "en-gb"
+voices_file = "voices-v1.0.bin"
+voices_sha256 = "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"
+
+[[tts.variant]]
+id = "kokoro-fp32"
+file = "kokoro-v1.0.onnx"
+sha256 = "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5"
+
+[[tts.variant]]
+id = "kokoro-int8"
+file = "kokoro-v1.0.int8.onnx"
+sha256 = "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb"
