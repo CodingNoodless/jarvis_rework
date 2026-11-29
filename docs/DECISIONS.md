@@ -3,6 +3,20 @@
 One line per change to the locked plan or per major technical choice. Newest first.
 Format: `YYYY-MM-DD — what changed — why`
 
+- 2026-11-29 — D24 No Docker Desktop: "no WSL" (D10) includes its docker-desktop distro; nothing in Phases 1–2 needs containers, and container-based work (sandbox included) moves to the Phase 3 dedicated box — owner's choice
+- 2026-11-29 — D23 SpeechBrain ECAPA models are fetched in copy mode, not symlinks — Windows symlink creation fails without admin rights
+- 2026-11-29 — D22 InsightFace (Phase 5) is built with VS Build Tools, or its ONNX models run directly — needs a C++ compiler on Windows
+- 2026-11-29 — D21 Night Shift LoRA training (Phase 5) is deferred to the Phase 3 dedicated box or cloud burst — tooling is Linux-first and 6 GB VRAM is too small
+- 2026-11-29 — D20 openWakeWord runs on Windows via its ONNX backend; training uses the official Colab notebook (synthetic audio only, no personal data) or the Phase 3 box — training pipeline is Linux/Colab-only
+- 2026-11-29 — D19 Docker Compose is replaced by native Windows services (NSSM or WinSW) — Compose needs Docker Desktop (D24)
+- 2026-11-29 — D18 Home Assistant runs on a Raspberry Pi 5; ESPHome, Zigbee2MQTT and Mosquitto run natively — HA OS/Supervised is Linux-only, and offline mode needs HA alive when the Core is down
+- 2026-11-29 — D17 Memory store is native Postgres 16 + pgvector built once with VS Build Tools at a pinned version (Phase 2); Qdrant (native binary) is the fallback — pgvector ships no Windows binaries
+- 2026-11-29 — D16 Durable missions run on the Temporal dev server natively for one user; revisit at Phase 3 — the production server is normally Docker/Linux
+- 2026-11-29 — D15 Celery is dropped; jobs run on Temporal (dev server, SQLite) plus APScheduler — Celery is unsupported on Windows
+- 2026-11-29 — D14 Message bus is NATS JetStream instead of Redis Streams — no official Windows Redis; NATS has a native binary and is the plan's listed alternative
+- 2026-11-29 — D13 Tool sandbox (Docker + gVisor, Firecracker) is deferred to the Phase 3 dedicated box; no weaker Windows substitute — gVisor/Firecracker are Linux-only and Windows Sandbox can't enforce an egress allowlist
+- 2026-11-29 — D12 Distributed inference: multiple GPUs in one box split via llama.cpp; multi-node (vLLM + Ray) deferred to the Phase 3 dedicated box — vLLM is Linux-only, Ray on Windows is beta
+- 2026-11-29 — D11 Main LLM serving stays on llama.cpp, confirming D2 under D10 — vLLM is Linux-only
 - 2026-11-29 — D10: Core runs Windows-native, no WSL; data in D:\jarvis-data — owner's choice
 - 2026-11-29 — D9 Audio fixtures stay out of git in ~/jarvis-data/fixtures, fetched or recorded by script; only synthetic clips under 100 KB allowed in evals/fixtures/ — no audio in the repo
 - 2026-11-29 — D8 Ubuntu 24.04 in WSL2 with its virtual disk on D: (C: has 115 GB free); venv at ~/.venvs/jarvis via UV_PROJECT_ENVIRONMENT — space for weights and ~/jarvis-data; Windows and WSL can't share a venv
