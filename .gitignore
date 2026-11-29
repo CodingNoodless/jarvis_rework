@@ -1,0 +1,44 @@
+# Python / tooling
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.pyright/
+*.egg-info/
+build/
+dist/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Model weights
+*.gguf
+*.safetensors
+*.onnx
+*.pt
+*.pth
+*.bin
+*.ckpt
+models/
+
+# Audio / recordings (small synthetic fixtures in evals/fixtures/ are force-added; see DECISIONS D9)
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.m4a
+*.opus
+recordings/
+
+# Data (lives in ~/jarvis-data, never in the repo)
+data/
+jarvis-data/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
