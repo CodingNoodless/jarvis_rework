@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from core.config import Settings
+from core.config import DEFAULT_DATA_DIR, Settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -16,7 +16,7 @@ def test_defaults_load_without_env() -> None:
     s = Settings()
     assert s.env == "development"
     assert s.consultant_api_key is None
-    assert s.data_dir == Path("~/jarvis-data").expanduser()
+    assert s.data_dir == Path(DEFAULT_DATA_DIR)
 
 
 def test_env_example_parses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -43,3 +43,8 @@ def test_negative_cap_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("JARVIS_CONSULTANT_MONTHLY_CAP_USD", "-1")
     with pytest.raises(ValueError, match="greater than or equal"):
         Settings()
+
+
+def test_data_dir_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("JARVIS_DATA_DIR", str(tmp_path))
+    assert Settings().data_dir == tmp_path
