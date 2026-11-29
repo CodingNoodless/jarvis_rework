@@ -6,16 +6,13 @@ Plan: `docs/PLAN.md` · Decisions: `docs/DECISIONS.md` · Backlog: `docs/BACKLOG
 
 ## Setup
 
-```bash
-uv sync                      # install (Windows: .venv in repo)
-cp .env.example .env
-```
+The Core runs natively on Windows (no WSL). Heavy data lives in `JARVIS_DATA_DIR`
+(default `D:\jarvis-data`), never in the repo.
 
-In WSL, keep the venv off the Windows filesystem:
-
-```bash
-export UV_PROJECT_ENVIRONMENT=~/.venvs/jarvis
-uv sync
+```powershell
+uv sync                          # install
+copy .env.example .env
+.\scripts\setup_llamacpp.ps1     # pinned llama.cpp CUDA build into $JARVIS_DATA_DIR\bin
 ```
 
 ## Commands

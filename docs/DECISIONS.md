@@ -3,6 +3,7 @@
 One line per change to the locked plan or per major technical choice. Newest first.
 Format: `YYYY-MM-DD — what changed — why`
 
+- 2026-11-29 — D10: Core runs Windows-native, no WSL; data in D:\jarvis-data — owner's choice
 - 2026-11-29 — D9 Audio fixtures stay out of git in ~/jarvis-data/fixtures, fetched or recorded by script; only synthetic clips under 100 KB allowed in evals/fixtures/ — no audio in the repo
 - 2026-11-29 — D8 Ubuntu 24.04 in WSL2 with its virtual disk on D: (C: has 115 GB free); venv at ~/.venvs/jarvis via UV_PROJECT_ENVIRONMENT — space for weights and ~/jarvis-data; Windows and WSL can't share a venv
 - 2026-11-29 — D7 CI runs on ubuntu-latest — matches the Core's OS (WSL2 Ubuntu)
