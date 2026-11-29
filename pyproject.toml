@@ -1,0 +1,48 @@
+[project]
+name = "jarvis"
+version = "0.1.0"
+description = "Local-first personal assistant: the Core"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+]
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.390",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["evals/hidden"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "SIM", "RUF", "PT"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["core", "gateway", "voice", "tools", "policy", "memory", "skills", "edge", "evals"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+strict = ["core", "policy", "gateway", "memory"]
+include = ["core", "gateway", "voice", "tools", "policy", "memory", "skills", "edge", "evals", "scripts", "tests"]
+exclude = ["evals/hidden", "**/__pycache__", ".venv"]
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
