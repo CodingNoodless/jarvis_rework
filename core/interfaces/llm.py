@@ -10,7 +10,10 @@ from core.interfaces.types import ChatMessage, GenerationParams, LLMChunk, Provi
 
 @runtime_checkable
 class LLMProvider(Protocol):
-    """A chat model. It proposes tool calls; it never executes them."""
+    """A chat model. It proposes tool calls; it never executes them.
+
+    Implementations hold one persistent HTTP client for their server (see package docstring).
+    """
 
     name: str
 

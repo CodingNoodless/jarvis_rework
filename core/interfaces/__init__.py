@@ -1,4 +1,9 @@
-"""Swappable interfaces. Business logic depends on these, never on vendor SDKs."""
+"""Swappable interfaces. Business logic depends on these, never on vendor SDKs.
+
+Lifecycle rule for every implementation: open one long-lived client or loaded model at
+construction and reuse it for every call. Never create HTTP or model clients per request; on
+Windows a new httpx client alone costs ~300 ms, more than the whole first-token budget.
+"""
 
 from core.interfaces.consultant import CloudConsultant
 from core.interfaces.llm import LLMProvider
