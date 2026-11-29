@@ -10,6 +10,17 @@ dependencies = [
 ]
 
 [dependency-groups]
+bench = [
+    "faster-whisper>=1.2.1",
+    "httpx>=0.29.0",
+    "huggingface-hub>=2.5.0",
+    "jiwer>=4.0.0",
+    "kokoro-onnx>=0.6.1",
+    "nvidia-ml-py>=13.615.71",
+    "psutil>=7.2.2",
+    "sounddevice>=0.5.6",
+    "soundfile>=0.14.0",
+]
 dev = [
     "pyright>=1.1.390",
     "pytest>=8.3",
@@ -27,6 +38,10 @@ extend-exclude = ["evals/hidden"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "SIM", "RUF", "PT"]
+
+[tool.ruff.lint.per-file-ignores]
+# Markdown table templates: long lines and en-dash "empty cell" markers are intentional.
+"scripts/bench/report.py" = ["E501", "RUF001"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["core", "gateway", "voice", "tools", "policy", "memory", "skills", "edge", "evals"]
