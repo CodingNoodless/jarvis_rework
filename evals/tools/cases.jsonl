@@ -1,0 +1,30 @@
+{"id": "time-01", "prompt": "What time is it?", "expect": {"tool": "get_time", "args": {"timezone": {"present": true, "optional": true}}}}
+{"id": "time-02", "prompt": "What time is it in Tokyo right now?", "expect": {"tool": "get_time", "args": {"timezone": {"contains": "tokyo"}}}}
+{"id": "time-03", "prompt": "Jarvis, what's the time over in London?", "expect": {"tool": "get_time", "args": {"timezone": {"contains": "london"}}}}
+{"id": "time-04", "prompt": "Is it still morning in New York?", "expect": {"tool": "get_time", "args": {"timezone": {"contains": "new"}}}}
+{"id": "weather-01", "prompt": "What's the weather like?", "expect": {"tool": "get_weather", "args": {"location": {"present": true}, "when": {"one_of": ["now", "today"], "optional": true}}}}
+{"id": "weather-02", "prompt": "Will it rain in Seattle tomorrow?", "expect": {"tool": "get_weather", "args": {"location": {"contains": "seattle"}, "when": {"eq": "tomorrow"}}}}
+{"id": "weather-03", "prompt": "Do I need a jacket in Chicago tonight?", "expect": {"tool": "get_weather", "args": {"location": {"contains": "chicago"}, "when": {"eq": "tonight"}}}}
+{"id": "weather-04", "prompt": "Give me the forecast for Paris this week.", "expect": {"tool": "get_weather", "args": {"location": {"contains": "paris"}, "when": {"eq": "this_week"}}}}
+{"id": "weather-05", "prompt": "How hot is it in Phoenix right now?", "expect": {"tool": "get_weather", "args": {"location": {"contains": "phoenix"}, "when": {"one_of": ["now", "today"], "optional": true}}}}
+{"id": "search-01", "prompt": "Search the web for the latest llama.cpp release notes.", "expect": {"tool": "web_search", "args": {"query": {"contains": "llama.cpp"}}}}
+{"id": "search-02", "prompt": "Look up who won the Monaco Grand Prix this year.", "expect": {"tool": "web_search", "args": {"query": {"contains": "monaco"}}}}
+{"id": "search-03", "prompt": "Find me reviews of the Sony WH-1000XM6 headphones.", "expect": {"tool": "web_search", "args": {"query": {"contains": "1000xm6"}}}}
+{"id": "search-04", "prompt": "Can you google how to descale an espresso machine?", "expect": {"tool": "web_search", "args": {"query": {"contains": "descale"}}}}
+{"id": "app-01", "prompt": "Open Spotify.", "expect": {"tool": "open_app", "args": {"name": {"contains": "spotify"}}}}
+{"id": "app-02", "prompt": "Fire up VS Code for me.", "expect": {"tool": "open_app", "args": {"name": {"contains": "code"}}}}
+{"id": "app-03", "prompt": "Launch the calculator.", "expect": {"tool": "open_app", "args": {"name": {"contains": "calc"}}}}
+{"id": "app-04", "prompt": "Can you open Discord?", "expect": {"tool": "open_app", "args": {"name": {"contains": "discord"}}}}
+{"id": "timer-01", "prompt": "Set a timer for ten minutes.", "expect": {"tool": "set_timer", "args": {"duration_seconds": {"eq": 600}}}}
+{"id": "timer-02", "prompt": "Timer, 45 seconds.", "expect": {"tool": "set_timer", "args": {"duration_seconds": {"eq": 45}}}}
+{"id": "timer-03", "prompt": "Set a timer for two and a half minutes for the pasta.", "expect": {"tool": "set_timer", "args": {"duration_seconds": {"eq": 150}, "label": {"contains": "pasta", "optional": true}}}}
+{"id": "timer-04", "prompt": "Remind me in an hour with a timer called laundry.", "expect": {"tool": "set_timer", "args": {"duration_seconds": {"eq": 3600}, "label": {"contains": "laundry"}}}}
+{"id": "media-01", "prompt": "Pause the music.", "expect": {"tool": "media_control", "args": {"action": {"eq": "pause"}}}}
+{"id": "media-02", "prompt": "Skip this song.", "expect": {"tool": "media_control", "args": {"action": {"eq": "next"}}}}
+{"id": "media-03", "prompt": "Play some Daft Punk.", "expect": {"tool": "media_control", "args": {"action": {"eq": "play_query"}, "query": {"contains": "daft punk"}}}}
+{"id": "media-04", "prompt": "Turn the volume down to 30 percent.", "expect": {"tool": "media_control", "args": {"action": {"eq": "set_volume"}, "volume": {"eq": 30}}}}
+{"id": "media-05", "prompt": "Go back to the previous track.", "expect": {"tool": "media_control", "args": {"action": {"eq": "previous"}}}}
+{"id": "none-01", "prompt": "Good evening, Jarvis.", "expect": {"tool": null}}
+{"id": "none-02", "prompt": "Thanks, that's all for now.", "expect": {"tool": null}}
+{"id": "none-03", "prompt": "What's seven times eight?", "expect": {"tool": null}}
+{"id": "none-04", "prompt": "Tell me a short joke about robots.", "expect": {"tool": null}}

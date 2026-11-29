@@ -1,0 +1,90 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "get_time",
+      "description": "Get the current local time, optionally in another timezone or city.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "timezone": {"type": "string", "description": "IANA timezone or city name, e.g. 'Asia/Tokyo' or 'Tokyo'. Omit for local time."}
+        },
+        "required": []
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_weather",
+      "description": "Get current weather or a forecast for a location.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "location": {"type": "string", "description": "City or place name. Use 'here' for the user's current location."},
+          "when": {"type": "string", "enum": ["now", "today", "tonight", "tomorrow", "this_week"], "description": "Time frame. Default 'now'."}
+        },
+        "required": ["location"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "web_search",
+      "description": "Search the web and return top results.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {"type": "string", "description": "Search query."}
+        },
+        "required": ["query"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "open_app",
+      "description": "Open an application on the desktop.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "description": "Application name, e.g. 'Spotify', 'Visual Studio Code'."}
+        },
+        "required": ["name"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "set_timer",
+      "description": "Start a countdown timer.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "duration_seconds": {"type": "integer", "description": "Timer length in seconds."},
+          "label": {"type": "string", "description": "Optional short label, e.g. 'pasta'."}
+        },
+        "required": ["duration_seconds"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "media_control",
+      "description": "Control music and media playback.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {"type": "string", "enum": ["play", "pause", "next", "previous", "set_volume", "play_query"], "description": "What to do. Use play_query to play something specific."},
+          "query": {"type": "string", "description": "Artist, song, album or playlist for play_query."},
+          "volume": {"type": "integer", "minimum": 0, "maximum": 100, "description": "Volume percent for set_volume."}
+        },
+        "required": ["action"]
+      }
+    }
+  }
+]

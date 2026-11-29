@@ -1,0 +1,20 @@
+{
+  "note": "Reference transcripts only. Audio lives in $JARVIS_DATA_DIR/fixtures/stt/<tag>/<id>.wav (D9). Record with: uv run python -m scripts.bench.record_clips",
+  "clips": [
+    {"id": "desk-01", "tag": "desk-mic", "text": "Jarvis, what time is it in Tokyo?"},
+    {"id": "desk-02", "tag": "desk-mic", "text": "Set a timer for twelve minutes."},
+    {"id": "desk-03", "tag": "desk-mic", "text": "Will it rain in Seattle tomorrow?"},
+    {"id": "desk-04", "tag": "desk-mic", "text": "Pause the music and turn the volume down to thirty percent."},
+    {"id": "desk-05", "tag": "desk-mic", "text": "Open Visual Studio Code."},
+    {"id": "desk-06", "tag": "desk-mic", "text": "Search the web for reviews of the new Pixel phone."},
+    {"id": "desk-07", "tag": "desk-mic", "text": "Remind me to call my mother on Sunday afternoon."},
+    {"id": "desk-08", "tag": "desk-mic", "text": "How long until the print in the workshop finishes?"},
+    {"id": "desk-09", "tag": "desk-mic", "text": "Play something by Daft Punk in the living room."},
+    {"id": "desk-10", "tag": "desk-mic", "text": "Thanks Jarvis, that will be all for tonight."},
+    {"id": "glasses-01", "tag": "glasses-hfp", "text": "Jarvis, what time is it in Tokyo?"},
+    {"id": "glasses-02", "tag": "glasses-hfp", "text": "Set a timer for twelve minutes."},
+    {"id": "glasses-03", "tag": "glasses-hfp", "text": "Will it rain in Seattle tomorrow?"},
+    {"id": "glasses-04", "tag": "glasses-hfp", "text": "Pause the music and turn the volume down to thirty percent."},
+    {"id": "glasses-05", "tag": "glasses-hfp", "text": "Search the web for reviews of the new Pixel phone."}
+  ]
+}
