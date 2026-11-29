@@ -254,16 +254,15 @@ def render(results: dict[str, Any], smoke: bool) -> str:
         res = results.get("residents", {})
         L += [f"## Main models (alongside resident {res.get('fast')} + {res.get('stt')})", ""]
         L += [
-            "| Model | GPU layers / CPU-MoE | pp512 t/s | tg128 t/s (bench) | Gen t/s in use | TTFT short | TTFT 2k | Right args | Refusals / hedges | RAM peak used GB | VRAM peak GB |",
+            "| Model | Fitted placement | pp512 t/s | tg128 t/s (bench) | Gen t/s in use | TTFT short | TTFT 2k | Right args | Refusals / hedges | RAM peak used GB | VRAM peak GB |",
             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
         for mid, r in results["main"].items():
             lb = {b["test"]: b for b in r.get("llama_bench", [])}
-            first = next(iter(lb.values()), {})
             t = r.get("ttft", {})
             ref = _get(r, "refusal", "summary") or {}
             L.append(
-                f"| {mid} | {first.get('n_gpu_layers', '–')} / {first.get('n_cpu_moe', '–')} "
+                f"| {mid} | `{r.get('fit_params') or '–'}` "
                 f"| {_f(_get(lb, 'pp512', 'avg_ts'))} | {_f(_get(lb, 'tg128', 'avg_ts'), '{:.1f}')} "
                 f"| {_f(_get(r, 'server_gen_tps', 'median'), '{:.1f}')} "
                 f"| {_f(_get(t, 'short', 'ttft_ms', 'median'))} ms | {_f(_get(t, 'long', 'ttft_ms', 'median'))} ms "

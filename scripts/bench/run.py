@@ -23,9 +23,9 @@ from scripts.bench.config import (
     STTCandidate,
 )
 from scripts.bench.download import fetch_llm, fetch_stt, fetch_tts
-from scripts.bench.llama_server import LlamaServer, Placement, llama_bench
+from scripts.bench.llama_server import LlamaServer, Placement, fit_params, llama_bench
 from scripts.bench.llm_bench import VOICE_SYSTEM, VOICE_TURNS, chat_stream, ttft_suite
-from scripts.bench.metrics import median, summarize
+from scripts.bench.metrics import median, spill_reasons, summarize
 from scripts.bench.quality_eval import run_quality_eval
 from scripts.bench.refusal_eval import run_refusal_eval
 from scripts.bench.sampler import MIB, MemorySampler, vram_total_mib, vram_used_mib
@@ -36,7 +36,6 @@ from scripts.bench.tts_bench import bench_tts_variant, synthesize_clips
 FAST_PORT = 8091
 MAIN_PORT = 8092
 RAM_MARGIN_MIB = 2048
-SPILL_TTFT_RATIO = 1.5
 
 
 @dataclass
@@ -213,6 +212,9 @@ class Run:
             entry["ram_check"] = self.check_ram(m.size_gb, m.id)
         self.log(f"  {m.id}: llama-bench")
         entry["llama_bench"] = llama_bench(self.bin, self.cfg.llama_cpp, model, placement, reps=3)
+        if placement == "fit":
+            entry["fit_params"] = fit_params(self.bin, self.cfg.llama_cpp, model)
+            self.log(f"  {m.id}: fitted placement {entry['fit_params']!r}")
         with MemorySampler(vram_baseline_mib=self.results["baseline"]["vram_used_mib"]) as s:
             s.watch("harness", os.getpid())
             with self._server(m, port, placement) as server:
@@ -267,14 +269,16 @@ class Run:
             .get("voice", {})
             .get("ttft_ms", {})
         )
-        solo_med = solo.get("median")
-        total = smp.stats.vram_total_mib or 0.0
-        peak = smp.stats.vram_peak_mib or 0.0
-        spill_reasons: list[str] = []
-        if peak and total and peak >= total - 100:
-            spill_reasons.append("VRAM within 100 MiB of total")
-        if solo_med and ttft and median(ttft) > SPILL_TTFT_RATIO * solo_med:
-            spill_reasons.append(f"co-load first token > {SPILL_TTFT_RATIO}x solo")
+        solo_stt = next((r["by_tag"] for r in self.results.get("stt", []) if r["id"] == s.id), {})
+        solo_stt_med = next(iter(solo_stt.values()), {}).get("latency_ms", {}).get("median")
+        reasons = spill_reasons(
+            vram_peak_mib=smp.stats.vram_peak_mib,
+            vram_total_mib=smp.stats.vram_total_mib,
+            ttft_ms=median(ttft) if ttft else None,
+            solo_ttft_ms=solo.get("median"),
+            stt_ms=median(stt_ms),
+            solo_stt_ms=solo_stt_med,
+        )
         self.results["coload"].append(
             {
                 "fast": fast.id,
@@ -283,7 +287,8 @@ class Run:
                 "voice_ttft_ms": summarize(ttft) if ttft else None,
                 "voice_first_clause_ms": summarize(clause) if clause else None,
                 "memory": mem,
-                "possible_spill": spill_reasons,
+                "solo_stt_final_ms": solo_stt_med,
+                "possible_spill": reasons,
             }
         )
         self.save()

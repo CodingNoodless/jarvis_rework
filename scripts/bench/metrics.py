@@ -68,6 +68,35 @@ def normalize_for_wer(text: str) -> str:
     return " ".join(words)
 
 
+SPILL_VRAM_HEADROOM_MIB = 250.0
+SPILL_SLOWDOWN_RATIO = 1.5
+
+
+def spill_reasons(
+    *,
+    vram_peak_mib: float | None,
+    vram_total_mib: float | None,
+    ttft_ms: float | None,
+    solo_ttft_ms: float | None,
+    stt_ms: float | None,
+    solo_stt_ms: float | None,
+) -> list[str]:
+    """Signs that co-loaded models overflowed VRAM. Windows spills into shared system RAM
+    silently, so the symptom is a slowdown versus running alone, not an out-of-memory error."""
+    reasons: list[str] = []
+    if (
+        vram_peak_mib
+        and vram_total_mib
+        and vram_peak_mib >= vram_total_mib - SPILL_VRAM_HEADROOM_MIB
+    ):
+        reasons.append(f"VRAM peak within {SPILL_VRAM_HEADROOM_MIB:.0f} MiB of total")
+    if ttft_ms and solo_ttft_ms and ttft_ms > SPILL_SLOWDOWN_RATIO * solo_ttft_ms:
+        reasons.append(f"first token {ttft_ms / solo_ttft_ms:.1f}x slower than solo")
+    if stt_ms and solo_stt_ms and stt_ms > SPILL_SLOWDOWN_RATIO * solo_stt_ms:
+        reasons.append(f"STT {stt_ms / solo_stt_ms:.1f}x slower than solo")
+    return reasons
+
+
 @dataclass(frozen=True)
 class E2EEstimate:
     eos_ms: float

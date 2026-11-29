@@ -88,3 +88,24 @@ def test_models_toml_is_complete() -> None:
     assert all(m.file.lower().endswith(".gguf") and "q4_k_m" in m.file.lower() for m in cfg.llm)
     assert {s.id for s in cfg.stt} == {"large-v3-turbo", "small.en"}
     assert all(len(v.sha256) == 64 for v in cfg.tts.variant)
+
+
+def test_spill_reasons() -> None:
+    from scripts.bench.metrics import spill_reasons
+
+    calm = spill_reasons(
+        vram_peak_mib=4000, vram_total_mib=6144, ttft_ms=60, solo_ttft_ms=50,
+        stt_ms=200, solo_stt_ms=190,
+    )  # fmt: skip
+    assert calm == []
+    hot = spill_reasons(
+        vram_peak_mib=5990, vram_total_mib=6144, ttft_ms=300, solo_ttft_ms=100,
+        stt_ms=1140, solo_stt_ms=194,
+    )  # fmt: skip
+    assert len(hot) == 3
+    assert "STT 5.9x slower than solo" in hot
+
+
+def test_visible_text_ignores_empty_think_block() -> None:
+    assert strip_think("<think>\n\n</think>\n\n") == ""
+    assert is_speakable(strip_think("<think>\n\n</think>\n\nRight away, sir.")) is True

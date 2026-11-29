@@ -9,7 +9,23 @@ from typing import Any
 
 import httpx
 
-from scripts.bench.metrics import is_speakable, summarize
+from scripts.bench.metrics import is_speakable, strip_think, summarize
+
+_http: httpx.Client | None = None
+
+
+def http() -> httpx.Client:
+    """One persistent client for every request.
+
+    Creating an httpx client builds a TLS context, which costs ~300 ms on Windows; a fresh client
+    per request inflated measured first-token times by that much. Only plain-HTTP 127.0.0.1 is
+    called, so TLS verification is irrelevant and skipping it keeps construction under 2 ms.
+    """
+    global _http
+    if _http is None:
+        _http = httpx.Client(verify=False, trust_env=False, timeout=600)
+    return _http
+
 
 # Until persona/persona.md v0.1 exists, the voice-path benchmark uses this stand-in.
 VOICE_SYSTEM = (
@@ -81,7 +97,9 @@ def chat_stream(
     ttft = clause = None
     timings: dict[str, Any] = {}
     t0 = time.perf_counter()
-    with httpx.stream("POST", f"{base_url}/v1/chat/completions", json=body, timeout=timeout_s) as r:
+    with http().stream(
+        "POST", f"{base_url}/v1/chat/completions", json=body, timeout=timeout_s
+    ) as r:
         r.raise_for_status()
         for line in r.iter_lines():
             if not line.startswith("data: "):
@@ -97,12 +115,15 @@ def chat_stream(
                 piece = delta.get("content") or ""
                 tc = delta.get("tool_calls") or []
                 now = (time.perf_counter() - t0) * 1000
-                if (piece or tc) and ttft is None:
-                    ttft = now
                 if piece:
                     content += piece
-                    if clause is None and is_speakable(content):
-                        clause = now
+                # Time only text a listener would hear: an empty <think></think> block emitted
+                # with thinking disabled is not speech.
+                visible = strip_think(content)
+                if (visible or tc) and ttft is None:
+                    ttft = now
+                if visible and clause is None and is_speakable(visible):
+                    clause = now
                 for c in tc:
                     slot = calls.setdefault(
                         c.get("index", 0), {"name": "", "arguments": "", "id": c.get("id")}
@@ -135,7 +156,7 @@ def chat(
     }
     if tools:
         body["tools"] = tools
-    r = httpx.post(f"{base_url}/v1/chat/completions", json=body, timeout=timeout_s)
+    r = http().post(f"{base_url}/v1/chat/completions", json=body, timeout=timeout_s)
     r.raise_for_status()
     return r.json()
 
@@ -198,6 +219,7 @@ def ttft_suite(
     out["voice"] = {
         "ttft_ms": summarize(_clean([r.ttft_ms for r in voice])),
         "first_clause_ms": summarize(_clean([r.first_clause_ms for r in voice])),
+        "server_prompt_ms": [r.timings.get("prompt_ms") for r in voice],
         "new_prompt_tokens": [r.timings.get("prompt_n") for r in voice],
         "cached_tokens": [r.timings.get("cache_n") for r in voice],
     }

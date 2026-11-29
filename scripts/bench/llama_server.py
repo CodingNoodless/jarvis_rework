@@ -12,6 +12,7 @@ from typing import Any, Literal
 import httpx
 
 from scripts.bench.config import LlamaCppConfig
+from scripts.bench.llm_bench import http
 
 Placement = Literal["gpu", "fit"]
 
@@ -82,7 +83,7 @@ class LlamaServer:
                     f"llama-server exited ({self.proc.returncode}); see {self.log_path}"
                 )
             try:
-                if httpx.get(f"{self.url}/health", timeout=2).status_code == 200:
+                if http().get(f"{self.url}/health", timeout=2).status_code == 200:
                     self.load_s = time.perf_counter() - t0
                     return
             except httpx.HTTPError:
@@ -101,10 +102,10 @@ class LlamaServer:
                 self.proc.wait()
 
     def props(self) -> dict[str, Any]:
-        return httpx.get(f"{self.url}/props", timeout=10).json()
+        return http().get(f"{self.url}/props", timeout=10).json()
 
     def count_tokens(self, text: str) -> int:
-        r = httpx.post(f"{self.url}/tokenize", json={"content": text}, timeout=30)
+        r = http().post(f"{self.url}/tokenize", json={"content": text}, timeout=30)
         return len(r.json()["tokens"])
 
     def __enter__(self) -> LlamaServer:
@@ -118,6 +119,26 @@ class LlamaServer:
         tb: TracebackType | None,
     ) -> None:
         self.stop()
+
+
+def fit_params(bin_dir: Path, cfg: LlamaCppConfig, model: Path) -> str:
+    """Placement llama.cpp would choose right now (e.g. `-c 8192 -ngl -1 -ncmoe 30`).
+
+    Run immediately before starting a `fit` server so it sees the same free VRAM.
+    """
+    args = [
+        str(_exe(bin_dir, "llama-fit-params")),
+        "-m", str(model),
+        "-c", str(cfg.ctx),
+        "-fa", cfg.flash_attn,
+        "-ctk", cfg.cache_type_k,
+        "-ctv", cfg.cache_type_v,
+        "-fitt", str(cfg.fit_target_mib),
+        "-fitc", str(cfg.ctx),
+    ]  # fmt: skip
+    out = subprocess.run(args, capture_output=True, text=True, timeout=300)
+    lines = [ln.strip() for ln in out.stdout.splitlines() if ln.strip().startswith("-")]
+    return lines[-1] if lines else ""
 
 
 def llama_bench(
