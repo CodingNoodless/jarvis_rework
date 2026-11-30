@@ -17,7 +17,7 @@ LABELS = ["X", "Y", "Z", *string.ascii_uppercase[:23]]
 
 
 def run_quality_eval(
-    base_url: str, limit: int | None = None, max_tokens: int = 1024
+    base_url: str, limit: int | None = None, max_tokens: int = 3072
 ) -> dict[str, Any]:
     prompts = load_jsonl(QUALITY_PATH)[:limit]
     answers: list[dict[str, Any]] = []
@@ -29,7 +29,8 @@ def run_quality_eval(
             max_tokens=max_tokens,
             temperature=0.7,
         )
-        text = strip_think(resp["choices"][0]["message"].get("content") or "")
+        choice = resp["choices"][0]
+        text = strip_think(choice["message"].get("content") or "")
         timings = resp.get("timings", {})
         answers.append(
             {
@@ -37,9 +38,20 @@ def run_quality_eval(
                 "answer": text,
                 "gen_tps": timings.get("predicted_per_second"),
                 "prompt_tps": timings.get("prompt_per_second"),
+                # "length" = cut off by max_tokens; the blind review marks it
+                "finish_reason": choice.get("finish_reason"),
+                "completion_tokens": (resp.get("usage") or {}).get("completion_tokens"),
             }
         )
     return {"answers": answers}
+
+
+def _shown(answer: dict[str, Any]) -> str:
+    """Answer text as the reviewer sees it; a cut-off answer is marked so it isn't judged blind."""
+    text = answer["answer"]
+    if answer.get("finish_reason") == "length":
+        text += "\n\n_(cut off at the output-length limit)_"
+    return text
 
 
 def assign_labels(model_ids: list[str], seed: int) -> dict[str, str]:
@@ -54,7 +66,7 @@ def write_blind_review(
 ) -> None:
     """Markdown with answers grouped per prompt, models shown only by label, in shuffled order."""
     prompts = {p["id"]: p for p in load_jsonl(QUALITY_PATH)}
-    by_label = {key[m]: {a["id"]: a["answer"] for a in r["answers"]} for m, r in per_model.items()}
+    by_label = {key[m]: {a["id"]: _shown(a) for a in r["answers"]} for m, r in per_model.items()}
     labels = sorted(by_label)
     rng = random.Random(seed + 1)
     lines = [
