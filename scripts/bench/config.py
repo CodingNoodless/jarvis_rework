@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from core.config import get_settings
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+TEMPLATES_DIR = REPO_ROOT / "scripts" / "bench" / "templates"
 MODELS_TOML = Path(__file__).with_name("models.toml")
 EVALS_DIR = REPO_ROOT / "evals"
 DOCS_BENCH_DIR = REPO_ROOT / "docs" / "benchmarks"
@@ -40,6 +41,14 @@ class LLMCandidate(BaseModel):
     file: str
     revision: str
     size_gb: float
+    # Jinja file in scripts/bench/templates/ replacing the GGUF's embedded chat template
+    # (some GGUFs ship templates that drop the tools list).
+    chat_template: str | None = None
+
+    def template_args(self) -> tuple[str, ...]:
+        if self.chat_template is None:
+            return ()
+        return ("--chat-template-file", str(TEMPLATES_DIR / self.chat_template))
 
 
 class STTCandidate(BaseModel):

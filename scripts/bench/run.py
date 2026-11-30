@@ -234,6 +234,7 @@ class Run:
             port,
             placement,
             self.dir / f"server-{m.id}-{port}.log",
+            extra_args=m.template_args(),
         )
 
     def _llm_evals(self, m: LLMCandidate, server: LlamaServer, quality: bool) -> dict[str, Any]:
@@ -417,4 +418,34 @@ def run_stt_only(cfg: BenchConfig, paths: Paths) -> Path:
     r.save()
     out = r.dir / "stt.md"
     out.write_text(report.render_stt(r.results), encoding="utf-8")
+    return out
+
+
+def run_tools_only(cfg: BenchConfig, paths: Paths, ids: list[str]) -> Path:
+    """Tool-calling and refusal evals alone for the given models (e.g. after a template fix)."""
+    opts = RunOptions(
+        smoke=False, tool_limit=None, refusal_limit=None, quality_limit=None, reps=5, stt_reps=5
+    )
+    r = Run(cfg, paths, opts, label="tools")
+    r.log(f"Run dir: {r.dir}")
+    r.preflight()
+    r.baseline()
+    for mid in ids:
+        m = next(x for x in cfg.llm if x.id == mid)
+        placement: Placement = "gpu" if m.role in ("fast", "smoke") else "fit"
+        r.log(f"Tools + refusals {m.id} (template: {m.chat_template or 'embedded'})")
+        with r._server(m, FAST_PORT, placement) as server:  # pyright: ignore[reportPrivateUsage]
+            props = server.props()
+            r.results["fast"][m.id] = {
+                "id": m.id,
+                "chat_template": m.chat_template or "embedded",
+                "supports_tools": (props.get("chat_template_caps") or {}).get("supports_tools"),
+                "tools": run_tools_eval(server.url),
+                "refusal": run_refusal_eval(server.url),
+            }
+        r.save()
+    r.results["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    r.save()
+    out = r.dir / "tools.md"
+    out.write_text(report.render_tools(r.results), encoding="utf-8")
     return out

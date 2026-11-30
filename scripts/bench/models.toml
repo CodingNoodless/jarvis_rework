@@ -26,6 +26,8 @@ repo = "NousResearch/Hermes-3-Llama-3.2-3B-GGUF"
 file = "Hermes-3-Llama-3.2-3B.Q4_K_M.gguf"
 revision = "3cd927095d8cbab12c743f932aa63b6f7bbfa141"
 size_gb = 2.02
+# GGUF template drops tools (O8); llama.cpp b12843 models/templates/NousResearch-Hermes-3-Llama-3.1-8B-tool_use.jinja (git blob 149250bd)
+chat_template = "hermes3-tool_use.jinja"
 
 [[llm]]
 id = "gemma3-4b-abliterated"
@@ -34,6 +36,8 @@ repo = "mlabonne/gemma-3-4b-it-abliterated-GGUF"
 file = "gemma-3-4b-it-abliterated.q4_k_m.gguf"
 revision = "f2a8b16c531361cdf5e88e038858fc71b9030ef9"
 size_gb = 2.49
+# GGUF template drops tools (O8); Gemma 3 has no native tool format: Gemma turns + Hermes-style <tool_call>
+chat_template = "gemma3-hermes_tools.jinja"
 
 # --- Main models: share the GPU with the resident fast model + STT (--fit on) ----------------
 
@@ -60,6 +64,8 @@ repo = "NousResearch/Hermes-3-Llama-3.1-8B-GGUF"
 file = "Hermes-3-Llama-3.1-8B.Q4_K_M.gguf"
 revision = "307a5dfb59aa38d88b6cfd32f44b8ad7c1da9fb8"
 size_gb = 4.92
+# GGUF template drops tools (O8); llama.cpp b12843 models/templates/NousResearch-Hermes-3-Llama-3.1-8B-tool_use.jinja (git blob 149250bd)
+chat_template = "hermes3-tool_use.jinja"
 
 # --- Smoke test only --------------------------------------------------------------------------
 
