@@ -18,7 +18,7 @@ import argparse
 from pathlib import Path
 
 from scripts.bench import report
-from scripts.bench.config import get_paths, load_config
+from scripts.bench.config import FAST_MODEL_ID, get_paths, load_config
 from scripts.bench.download import fetch_llm, fetch_stt, fetch_tts
 
 
@@ -49,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     sw.add_argument("--temps", type=float, nargs="+", default=[0.7, 0.3])
     sw.add_argument("--system-file", type=Path, default=None, help="e.g. persona/persona.md")
     sw.add_argument("--guard", action="store_true", help="also run every turn through the guard")
-    sw.add_argument("--fast", default="qwen3-4b-abliterated", help="resident fast model id")
+    sw.add_argument("--fast", default=FAST_MODEL_ID, help="resident fast model id (D37)")
     sw.add_argument("--allow-busy-gpu", action="store_true", help="record, don't abort, if busy")
     sw.add_argument("--data-dir", type=Path, default=None)
     jd = sub.add_parser("judge", help="label a sweep's replies with the batch judge (O23)")

@@ -23,6 +23,8 @@ TRANSPORT_BUDGET_MS = 100.0
 TOTAL_BUDGET_MS = 800.0
 FAST_FIRST_TOKEN_BUDGET_MS = 250.0
 MAIN_MIN_GEN_TOKS = 8.0
+# Resident fast model (D37, superseding D25's qwen3-4b-abliterated).
+FAST_MODEL_ID = "huihui-qwen3-4b-instruct-2507-abliterated"
 
 
 class LlamaCppConfig(BaseModel):

@@ -26,7 +26,7 @@ from typing import Any
 
 import numpy as np
 
-from scripts.bench.config import Paths, get_paths, load_config
+from scripts.bench.config import FAST_MODEL_ID, Paths, get_paths, load_config
 from scripts.bench.metrics import median, spill_reasons, summarize
 from scripts.bench.tts_bench import TTS_TEXTS, lead_text
 
@@ -59,7 +59,7 @@ ACK_PHRASES = [
 PIPER_VOICE = "en/en_GB/alan/medium/en_GB-alan-medium.onnx"
 PIPER_VOICE_REV = "7d1912925c997866f80a3948d2122926c87a6058"
 PIPER_VOICE_SHA256 = "0a309668932205e762801f1efc2736cd4b0120329622adf62be09e56339d3330"
-FAST_MODEL = "qwen3-4b-abliterated"  # D25
+FAST_MODEL = FAST_MODEL_ID  # D37
 STT_MODEL = "small.en"  # D26
 
 

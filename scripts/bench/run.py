@@ -17,6 +17,7 @@ from scripts.bench import report
 from scripts.bench.audio import Clip, load_manifest
 from scripts.bench.config import (
     DOCS_BENCH_DIR,
+    FAST_MODEL_ID,
     REPO_ROOT,
     BenchConfig,
     LLMCandidate,
@@ -476,7 +477,7 @@ def run_main_compare(
     r.log(f"Run dir: {r.dir}")
     r.preflight()
     r.baseline()
-    fast = next(m for m in cfg.llm if m.id == "qwen3-4b-abliterated")  # D25
+    fast = next(m for m in cfg.llm if m.id == FAST_MODEL_ID)  # D37
     stt = next(s for s in cfg.stt if s.id == "small.en")  # D26
     tools = load_tools()
     r.results["residents"] = {"fast": fast.id, "stt": stt.id}
@@ -543,7 +544,7 @@ def run_refusal_sweep(
     temps: tuple[float, ...] = (0.7, 0.3),
     system_file: Path | None = None,
     guard: bool = False,
-    fast_id: str = "qwen3-4b-abliterated",
+    fast_id: str = FAST_MODEL_ID,
     allow_busy_gpu: bool = False,
 ) -> Path:
     """O14 / O16 under Core conditions: fast model + STT resident; for each model the tools eval
@@ -552,7 +553,7 @@ def run_refusal_sweep(
     `system_file` replaces the stand-in system prompt (e.g. persona/persona.md). With `guard`,
     every turn also goes through the refusal guard (scripts/bench/refusal_guard.py); results keep
     the unguarded attempt and the guard's final output side by side. `fast_id` picks the resident
-    fast model (D25 by default; an alternative 4B build is tested by making it the resident).
+    fast model (D37 by default; an alternative 4B build is tested by making it the resident).
     For the resident fast model, the system prompt's token count and its effect on voice
     first-token latency (cached and cold, vs the stand-in) are measured."""
     from scripts.bench.refusal_guard import run_guarded_refusal_eval, run_guarded_tools_eval
