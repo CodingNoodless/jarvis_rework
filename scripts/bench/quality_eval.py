@@ -54,11 +54,14 @@ def _shown(answer: dict[str, Any]) -> str:
     return text
 
 
-def assign_labels(model_ids: list[str], seed: int) -> dict[str, str]:
-    """Random model -> label key (X, Y, Z, ...). Stored only in the raw JSON."""
+def assign_labels(
+    model_ids: list[str], seed: int, labels: list[str] | None = None
+) -> dict[str, str]:
+    """Random model -> label key (X, Y, Z, ... unless `labels` is given). Raw JSON only."""
     ids = sorted(model_ids)
     random.Random(seed).shuffle(ids)
-    return {m: LABELS[i] for i, m in enumerate(ids)}
+    pool = labels or LABELS
+    return {m: pool[i] for i, m in enumerate(ids)}
 
 
 def write_blind_review(
@@ -75,7 +78,7 @@ def write_blind_review(
         "Rank the models per prompt (best first), then overall. Models appear only as labels; "
         "the key is in the raw bench JSON. Answer order is shuffled per prompt.",
         "",
-        "| Prompt | Ranking (e.g. Y > X > Z) |",
+        f"| Prompt | Ranking (e.g. {' > '.join(labels)}) |",
         "| --- | --- |",
         *[f"| {pid} | |" for pid in prompts if any(pid in by_label[lb] for lb in labels)],
         "| **Overall** | |",
