@@ -27,6 +27,23 @@ def vram_used_mib() -> float | None:
         return None
 
 
+def gpu_utilization(seconds: float = 5.0) -> float | None:
+    """Mean GPU core utilization (%) over `seconds`, sampled every 250 ms."""
+    try:
+        import pynvml
+
+        pynvml.nvmlInit()
+        h = pynvml.nvmlDeviceGetHandleByIndex(0)
+        samples: list[float] = []
+        end = time.perf_counter() + seconds
+        while time.perf_counter() < end:
+            samples.append(float(pynvml.nvmlDeviceGetUtilizationRates(h).gpu))
+            time.sleep(0.25)
+        return sum(samples) / len(samples)
+    except Exception:
+        return None
+
+
 def vram_total_mib() -> float | None:
     try:
         import pynvml

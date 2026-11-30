@@ -28,7 +28,13 @@ from scripts.bench.llm_bench import VOICE_SYSTEM, VOICE_TURNS, chat_stream, ttft
 from scripts.bench.metrics import median, spill_reasons, summarize
 from scripts.bench.quality_eval import run_quality_eval
 from scripts.bench.refusal_eval import run_refusal_eval
-from scripts.bench.sampler import MIB, MemorySampler, vram_total_mib, vram_used_mib
+from scripts.bench.sampler import (
+    MIB,
+    MemorySampler,
+    gpu_utilization,
+    vram_total_mib,
+    vram_used_mib,
+)
 from scripts.bench.stt_bench import add_cuda_dlls, bench_stt_model, load_whisper, transcribe
 from scripts.bench.tools_eval import load_tools, run_tools_eval
 from scripts.bench.tts_bench import bench_tts_variant, synthesize_clips
@@ -36,6 +42,19 @@ from scripts.bench.tts_bench import bench_tts_variant, synthesize_clips
 FAST_PORT = 8091
 MAIN_PORT = 8092
 RAM_MARGIN_MIB = 2048
+PAGING_RAM_FRACTION = 0.95  # RAM use above this during a run means Windows was paging
+GPU_BUSY_PERCENT = 15  # mean GPU utilization at idle above this aborts a full run
+# Games, launchers and GPU-heavy apps that distort timings (lower-case process names).
+GPU_HEAVY_PROCESSES = frozenset(
+    {
+        "valorant-win64-shipping.exe", "valorant.exe", "riotclientservices.exe",
+        "leagueclient.exe", "league of legends.exe", "robloxplayerbeta.exe",
+        "fortniteclient-win64-shipping.exe",
+        "cs2.exe", "dota2.exe", "r5apex.exe", "overwatch.exe", "minecraft.exe", "javaw.exe",
+        "obs64.exe", "blender.exe", "davinciresolve.exe", "premiere pro.exe",
+        "afterfx.exe", "unrealeditor.exe", "unity.exe",
+    }
+)  # fmt: skip
 
 
 @dataclass
@@ -96,6 +115,7 @@ class Run:
         avail = psutil.virtual_memory().available / MIB
         need = need_gb * 1024 + RAM_MARGIN_MIB
         info = {"available_mib": avail, "needed_mib": need}
+        info["short"] = avail < need
         if avail < need and not self.opts.force_ram:
             raise MemoryError(
                 f"{what}: needs ~{need / 1024:.1f} GB free RAM, "
@@ -105,6 +125,41 @@ class Run:
         return info
 
     # --- stages --------------------------------------------------------------------------------
+
+    def preflight(self) -> None:
+        """Abort a full run if a game or GPU-heavy process is running or the GPU is busy."""
+        running = sorted(
+            {
+                (p.info["name"] or "").lower()
+                for p in psutil.process_iter(["name"])
+                if (p.info["name"] or "").lower() in GPU_HEAVY_PROCESSES
+            }
+        )
+        util = gpu_utilization(seconds=5)
+        top = sorted(
+            psutil.process_iter(["name", "memory_info"]),
+            key=lambda p: p.info["memory_info"].rss if p.info["memory_info"] else 0,
+            reverse=True,
+        )[:10]
+        self.results["preflight"] = {
+            "gpu_heavy_processes": running,
+            "gpu_util_mean_percent": util,
+            "top_ram_processes": [
+                {"name": p.info["name"], "rss_mib": p.info["memory_info"].rss / MIB}
+                for p in top
+                if p.info["memory_info"]
+            ],
+        }
+        self.save()
+        if self.opts.smoke:
+            return
+        problems = []
+        if running:
+            problems.append(f"GPU-heavy processes running: {', '.join(running)}")
+        if util is not None and util > GPU_BUSY_PERCENT:
+            problems.append(f"GPU {util:.0f}% busy at idle (limit {GPU_BUSY_PERCENT}%)")
+        if problems:
+            raise RuntimeError("Pre-flight failed: " + "; ".join(problems))
 
     def baseline(self) -> None:
         vm = psutil.virtual_memory()
@@ -222,6 +277,12 @@ class Run:
                 entry["load_s"] = server.load_s
                 entry.update(self._llm_evals(m, server, quality))
         entry["memory"] = s.stats.to_dict()
+        if role == "main":
+            total = psutil.virtual_memory().total / MIB
+            entry["paging_affected"] = bool(
+                entry["ram_check"]["short"]
+                or s.stats.ram_peak_used_mib > PAGING_RAM_FRACTION * total
+            )
         self.results[role][m.id] = entry
         self.save()
 
@@ -315,6 +376,7 @@ class Run:
 def run(cfg: BenchConfig, paths: Paths, opts: RunOptions) -> Path:
     r = Run(cfg, paths, opts)
     r.log(f"Run dir: {r.dir}")
+    r.preflight()
     r.baseline()
     tts_files = r.tts()
     clips = r.clips(tts_files)
