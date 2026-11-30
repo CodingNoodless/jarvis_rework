@@ -17,6 +17,7 @@ def test_defaults_load_without_env() -> None:
     assert s.env == "development"
     assert s.consultant_api_key is None
     assert s.data_dir == Path(DEFAULT_DATA_DIR)
+    assert s.tts_voice == "en_GB-northern_english_male-medium"  # D34
 
 
 def test_env_example_parses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

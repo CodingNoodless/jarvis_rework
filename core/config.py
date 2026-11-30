@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     llm_fast_url: str = "http://127.0.0.1:8081/v1"
     llm_main_url: str = "http://127.0.0.1:8082/v1"
 
+    # Default voice behind the TTS interface (D34): a Piper voice name, rhasspy/piper-voices.
+    tts_voice: str = "en_GB-northern_english_male-medium"
+
     consultant_api_key: SecretStr | None = None
     consultant_monthly_cap_usd: float = Field(default=20.0, ge=0)
     consultant_task_cap_usd: float = Field(default=1.0, ge=0)

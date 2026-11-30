@@ -538,7 +538,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--threads", type=int, default=None)
     ap.add_argument("--algo", default="HEURISTIC", help="cudnn_conv_algo_search for kokoro-gpu")
     ap.add_argument("--out", type=Path, default=None, help="report: markdown path")
-    ap.add_argument("--voice", default="alan-medium", help="piper: key in PIPER_VOICES")
+    ap.add_argument(
+        "--voice", default="northern_english_male-medium", help="piper: key in PIPER_VOICES (D34)"
+    )
     ap.add_argument("--speaker", default=None, help="piper: speaker name in a multi-speaker voice")
     ap.add_argument("--list-speakers", action="store_true", help="piper: print the speaker map")
     args = ap.parse_args(argv)
