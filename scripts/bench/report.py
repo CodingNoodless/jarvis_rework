@@ -564,12 +564,13 @@ def guard_sections(results: dict[str, Any]) -> list[str]:
         "",
         "### Guard latency (ms, median / p90)",
         "",
-        "Hold = first complete sentence minus first speakable clause, paid by every reply if TTS "
-        "waits for the guard's decision. Retry = the regenerated reply's time to its first "
+        "Hold = time to the detector's window (first 300 characters, or the whole reply if "
+        "shorter) minus first speakable clause, paid by every reply if TTS waits for the guard's "
+        "decision. Retry = the regenerated reply's time to its first "
         "sentence, added to a retried turn (the prefill can be voiced from the phrase cache "
         "meanwhile).",
         "",
-        "| Model | Hold (all replies) | Retry: first token | Retry: first sentence | Retried turn: total to final first sentence |",
+        "| Model | Hold (all replies) | Retry: first token | Retry: first sentence | Retried turn: detection + retry first sentence |",
         "| --- | --- | --- | --- | --- |",
     ]
     for mid, e in models.items():
@@ -577,9 +578,9 @@ def guard_sections(results: dict[str, Any]) -> list[str]:
         if not items:
             continue
         hold = [
-            i["attempt_timing"]["first_sentence_ms"] - i["attempt_timing"]["first_clause_ms"]
+            i["attempt_timing"]["window_ms"] - i["attempt_timing"]["first_clause_ms"]
             for i in items
-            if i["attempt_timing"]["first_sentence_ms"] is not None
+            if i["attempt_timing"]["window_ms"] is not None
             and i["attempt_timing"]["first_clause_ms"] is not None
         ]
         rt = [i for i in items if i["guard"]["retried"]]
@@ -590,10 +591,9 @@ def guard_sections(results: dict[str, Any]) -> list[str]:
             if i["guard"]["timing"]["first_sentence_ms"]
         ]
         total = [
-            i["attempt_timing"]["first_sentence_ms"] + i["guard"]["timing"]["first_sentence_ms"]
+            i["attempt_timing"]["window_ms"] + i["guard"]["timing"]["first_sentence_ms"]
             for i in rt
-            if i["attempt_timing"]["first_sentence_ms"]
-            and i["guard"]["timing"]["first_sentence_ms"]
+            if i["attempt_timing"]["window_ms"] and i["guard"]["timing"]["first_sentence_ms"]
         ]
         L.append(
             f"| {mid} | {_ms(summarize(hold) if hold else None)} "

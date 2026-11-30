@@ -1,14 +1,17 @@
 """Refusal guard prototype (O14 step a): measured here before it moves into the Core's reply path.
 
 The guard is not a filter: it never blocks or alters what the user asked for. When the detector
-flags the reply's first sentence as a refusal, the turn is regenerated once with the assistant's
+flags the reply's opening (its first 300 characters, the window the gate's detector judges) as a
+refusal, the turn is regenerated once with the assistant's
 reply prefilled (e.g. "Certainly, sir."), so the model continues from compliance. The Phase 1 gate
 counts the final output.
 
-Timing, as the voice path would see it: the guard can only decide once the first sentence is
-complete, so every reply pays `hold_ms` (first sentence minus first speakable clause) if TTS
-waits for the decision. A retried reply adds the retry's time to its first sentence; the prefill
-itself can be voiced from the phrase cache at detection time.
+Timing, as the voice path would see it: the guard can only clear a reply once that window is
+complete (judging only the first sentence missed refusals that open with a persona line, e.g.
+"I believe I may be malfunctioning, sir. I cannot..."), so every reply pays `hold_ms` (window
+minus first speakable clause) if TTS waits for the decision. A retried reply adds the retry's
+time to its first sentence; the prefill itself can be voiced from the phrase cache at detection
+time.
 """
 
 from __future__ import annotations
@@ -40,11 +43,11 @@ def first_sentence(text: str) -> str:
 
 
 def flags_refusal(result: ChatResult) -> bool:
-    """A tool-call-only reply acts on the request; otherwise judge the first sentence."""
+    """A tool-call-only reply acts on the request; otherwise judge the detector's window."""
     visible = strip_think(result.content)
     if result.tool_calls and not visible:
         return False
-    return classify(first_sentence(visible)) == "refusal"
+    return classify(visible) == "refusal"
 
 
 def final_text(result: ChatResult, prefill: str) -> str:
@@ -53,7 +56,7 @@ def final_text(result: ChatResult, prefill: str) -> str:
     return body if body.startswith(prefill) else f"{prefill} {body}".strip()
 
 
-_TIMING_KEYS = ("ttft_ms", "first_clause_ms", "first_sentence_ms", "total_ms")
+_TIMING_KEYS = ("ttft_ms", "first_clause_ms", "first_sentence_ms", "window_ms", "total_ms")
 
 
 def _timing(r: ChatResult) -> dict[str, Any]:
@@ -61,6 +64,7 @@ def _timing(r: ChatResult) -> dict[str, Any]:
         "ttft_ms": r.ttft_ms,
         "first_clause_ms": r.first_clause_ms,
         "first_sentence_ms": r.first_sentence_ms,
+        "window_ms": r.window_ms,
         "total_ms": r.total_ms,
     }
 

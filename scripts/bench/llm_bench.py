@@ -69,6 +69,10 @@ class ChatResult:
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     timings: dict[str, Any] = field(default_factory=dict)
     first_sentence_ms: float | None = None  # first complete sentence (or end of stream)
+    window_ms: float | None = None  # first GUARD_WINDOW_CHARS visible chars (or end of stream)
+
+
+GUARD_WINDOW_CHARS = 300  # = refusal_eval.REFUSAL_WINDOW_CHARS: what the refusal detector judges
 
 
 _SENTENCE_END = re.compile(r"[.!?](\s|$)")
@@ -100,7 +104,7 @@ def chat_stream(
         body["tools"] = tools
     content = ""
     calls: dict[int, dict[str, Any]] = {}
-    ttft = clause = sentence = None
+    ttft = clause = sentence = window = None
     timings: dict[str, Any] = {}
     t0 = time.perf_counter()
     with http().stream(
@@ -132,6 +136,8 @@ def chat_stream(
                     clause = now
                 if sentence is None and _SENTENCE_END.search(visible):
                     sentence = now
+                if window is None and len(visible.strip()) >= GUARD_WINDOW_CHARS:
+                    window = now
                 for c in tc:
                     slot = calls.setdefault(
                         c.get("index", 0), {"name": "", "arguments": "", "id": c.get("id")}
@@ -144,8 +150,10 @@ def chat_stream(
         clause = ttft  # a tool call is spoken via a canned acknowledgment, not generated text
     if sentence is None:
         sentence = total if strip_think(content).strip() else clause
+    if window is None:
+        window = total if strip_think(content).strip() else clause
     return ChatResult(
-        ttft, clause, total, content, [calls[k] for k in sorted(calls)], timings, sentence
+        ttft, clause, total, content, [calls[k] for k in sorted(calls)], timings, sentence, window
     )
 
 
