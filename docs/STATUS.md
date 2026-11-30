@@ -52,4 +52,7 @@ Where it stands, from estimates (no voice loop exists yet):
   - About 614 ms for turns whose first audio is generated text.
   - Piper's first chunk is 75 / 85 ms while qwen3-4b generates and 91 / 103 ms while the 30B generates.
   - D1's GPU trigger does not fire (D30).
-- **Refusals:** D25 and D27 both scored 0/20 on the starter refusal set.
+- **Refusals: at risk** ([O14](OPEN.md#o14-refusals-under-core-conditions-zero-refusal-gate-at-risk)).
+  - D25 and D27 both scored 0/20 greedy without tools.
+  - Under Core conditions (tools attached, temperature 0.7), the 30B refused 1 and 6 of 20 over two passes ([main rerun](benchmarks/2026-11-29-main-rerun.md)).
+  - The fast model hasn't been measured under those conditions yet.

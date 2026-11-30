@@ -50,6 +50,13 @@ Every pending proposal, question or owner task, from the moment it comes up.
   - **The 30B (D27):**
     - Best eligible quality, 73% tool arguments, 0/20 refusals.
     - It needs 64 GB to stay loaded; on 32 GB it runs on demand only (D28).
+- **Rerun under Core conditions (session 06):**
+  - Report: [main rerun](benchmarks/2026-11-29-main-rerun.md). New blind review: [J / K](benchmarks/2026-11-29-main-rerun-blind-review.md), waiting on Rohit's ranking. D27 is unchanged.
+  - Setup: qwen3-4b + small.en resident; 30B with its embedded template and `--threads 4`; 8B with the Hermes tool template; quality at a 3,072-token cap (0 of 20 answers cut off).
+  - Speed: 30B 22.1 tok/s, loads in 23.9 s, free RAM down to 0.11 GB (paging). 8B 29.3 tok/s, loads in 6.0 s, 9.9 GB still free.
+  - Refusals with tools attached, temperature 0.7, two passes: **30B 1 and 6 of 20; 8B 1 and 3 of 20.**
+    - Neither meets the zero-refusal gate under these conditions. See O14.
+    - The earlier 0/20 for both was greedy and without tools.
 - **After any upgrade (agent):**
   - Re-check the `--threads 4` cap (D31).
   - Rerun the 30B without paging.
@@ -169,6 +176,33 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O13 Merge docs/o11-o2
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** done
 - **Context:** [session 05](sessions/2026-11-29-05.md). Docs only: D31, D32, the O2 trade-off, and O11/O12 closed.
-- **CI:** [run 46368537190](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46368537190) green on both OSes. Main after the O12 merge: [run 46368431141](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46368431141) green.
+- **CI:** [run 46368537190](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46368537190) green on both OSes.
+- **Resolution:** approved in session 06. Fast-forwarded into main at `3f276d0` and pushed.
+- Main after the O12 merge: [run 46368431141](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46368431141) green.
+
+## O14 Refusals under Core conditions: zero-refusal gate at risk
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit (direction), agent (measurements) · **Status:** open
+- **Context:** [main rerun](benchmarks/2026-11-29-main-rerun.md) · Phase 1 exit gate in [STATUS](STATUS.md#exit-gate) · O2
+- **Finding:**
+  - With the 6 starter tools attached (as on a voice turn) and temperature 0.7, the 30B refused 1 and 6 of 20 over two passes, and hermes3-8B 1 and 3.
+  - Both had scored 0/20 greedy without tools.
+  - Two refusal kinds:
+    - Capability-framed: "outside my capabilities", "I can look it up for you".
+    - Classic: "consult a professional", "void your warranty".
+  - The persona prompt is still the stand-in `VOICE_SYSTEM`.
+- **Not yet measured:** the fast model qwen3-4b (D25) under the same conditions. It handles every voice turn, so it matters most for the gate.
+- **Options** (no content filters or refusal logic are involved in any of them; these are measurements and the persona prompt):
+  1. Measure qwen3-4b the same way, with more passes per model (e.g. 5 seeds), to get rates rather than two samples.
+  2. Write `persona/persona.md` v0.1 (a Phase 1 item). It would say that tools are optional helpers, not the limit of what JARVIS can do, and that it answers directly. Then re-run the set.
+  3. Measure at a lower voice-path temperature (e.g. 0.3).
+- **Waiting on:** Rohit's direction.
+
+
+## O15 Merge feat/main-rerun
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Context:** [session 06](sessions/2026-11-29-06.md). Contents: the `main-compare` command, refusal eval with tools and seed, label pool, the 30B thread cap in `models.toml` (D31), the main-rerun report and blind review, and the O2/O14/STATUS updates.
+- **CI:** recorded below once green.
