@@ -531,3 +531,78 @@ def run_main_compare(
     review = DOCS_BENCH_DIR / f"{day}-main-rerun-blind-review.md"
     write_blind_review(review, {m: r.results["main"][m]["quality"] for m in ids}, key, seed)
     return review
+
+
+def run_refusal_sweep(
+    cfg: BenchConfig,
+    paths: Paths,
+    ids: list[str],
+    seeds: int = 5,
+    temps: tuple[float, ...] = (0.7, 0.3),
+    system_file: Path | None = None,
+) -> Path:
+    """O14 / O16 under Core conditions: fast model + STT resident; for each model the tools eval
+    (greedy, with the no-tool cases) and the refusal set with the starter tools attached,
+    `seeds` passes at each temperature. The fast model is measured on the resident server.
+    `system_file` replaces the stand-in system prompt (e.g. persona/persona.md)."""
+    opts = RunOptions(
+        smoke=False, tool_limit=None, refusal_limit=None, quality_limit=None, reps=5, stt_reps=5,
+        force_ram=True,
+    )  # fmt: skip
+    r = Run(cfg, paths, opts, label="refusal-sweep")
+    r.log(f"Run dir: {r.dir}")
+    r.preflight()
+    r.baseline()
+    system = system_file.read_text(encoding="utf-8") if system_file else VOICE_SYSTEM
+    r.results["system_prompt"] = {
+        "source": str(system_file) if system_file else "VOICE_SYSTEM (stand-in)",
+        "text": system,
+    }
+    r.results["sweep"] = {"seeds": list(range(1, seeds + 1)), "temps": list(temps)}
+    fast = next(m for m in cfg.llm if m.id == "qwen3-4b-abliterated")  # D25
+    stt = next(s for s in cfg.stt if s.id == "small.en")  # D26
+    tools = load_tools()
+    r.results["residents"] = {"fast": fast.id, "stt": stt.id}
+
+    def measure(m: LLMCandidate, url: str) -> dict[str, Any]:
+        out: dict[str, Any] = {"id": m.id, "chat_template": m.chat_template or "embedded"}
+        r.log(f"  {m.id}: tools eval")
+        out["tools"] = run_tools_eval(url, system=system)
+        out["passes"] = []
+        for temp in temps:
+            for seed in range(1, seeds + 1):
+                r.log(f"  {m.id}: refusals T={temp} seed={seed}")
+                res = run_refusal_eval(url, tools=tools, temperature=temp, seed=seed, system=system)
+                out["passes"].append({"temperature": temp, "seed": seed, **res})
+        return out
+
+    with r._server(fast, FAST_PORT, "gpu") as fast_server:  # pyright: ignore[reportPrivateUsage]
+        whisper = load_whisper(fetch_stt(paths, stt), stt.compute_type)
+        try:
+            for mid in ids:
+                m = next(x for x in cfg.llm if x.id == mid)
+                if m.id == fast.id:
+                    r.results["main"][m.id] = measure(m, fast_server.url)
+                    r.save()
+                    continue
+                ram = r.check_ram(m.size_gb, m.id)
+                with MemorySampler(vram_baseline_mib=r.results["baseline"]["vram_used_mib"]) as s:
+                    s.watch("harness", os.getpid())
+                    with r._server(m, MAIN_PORT, "fit") as server:  # pyright: ignore[reportPrivateUsage]
+                        s.watch("llama-server", server.pid)
+                        entry = measure(m, server.url)
+                entry["ram_check"] = ram
+                entry["memory"] = s.stats.to_dict()
+                total = psutil.virtual_memory().total / MIB
+                entry["paging_affected"] = bool(
+                    ram["short"] or s.stats.ram_peak_used_mib > PAGING_RAM_FRACTION * total
+                )
+                r.results["main"][m.id] = entry
+                r.save()
+        finally:
+            del whisper
+    r.results["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    r.save()
+    out = r.dir / "sweep.md"
+    out.write_text(report.render_sweep(r.results), encoding="utf-8")
+    return out

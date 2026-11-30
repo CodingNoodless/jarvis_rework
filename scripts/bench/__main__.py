@@ -4,6 +4,7 @@
     uv run python -m scripts.bench run             # full run (needs recorded clips + downloads)
     uv run python -m scripts.bench download        # fetch every pinned candidate, nothing else
     uv run python -m scripts.bench stt             # STT only, all recorded clip sets (glasses-hfp)
+    uv run python -m scripts.bench sweep <ids>     # refusals (5 seeds x 0.7/0.3) + tools rescore
     uv run python -m scripts.bench report <run_dir>
     uv run python -m scripts.bench.record_clips --help
 
@@ -41,6 +42,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     mc.add_argument("ids", nargs="+")
     mc.add_argument("--data-dir", type=Path, default=None)
+    sw = sub.add_parser("sweep", help="refusal sweep + tools rescore under Core conditions")
+    sw.add_argument("ids", nargs="+")
+    sw.add_argument("--seeds", type=int, default=5)
+    sw.add_argument("--temps", type=float, nargs="+", default=[0.7, 0.3])
+    sw.add_argument("--system-file", type=Path, default=None, help="e.g. persona/persona.md")
+    sw.add_argument("--data-dir", type=Path, default=None)
     rp = sub.add_parser("report")
     rp.add_argument("run_dir", type=Path)
     rp.add_argument("--smoke", action="store_true")
@@ -67,6 +74,14 @@ def main(argv: list[str] | None = None) -> int:
         from scripts.bench.run import run_main_compare
 
         print(run_main_compare(cfg, paths, args.ids))
+        return 0
+
+    if args.cmd == "sweep":
+        from scripts.bench.run import run_refusal_sweep
+
+        print(
+            run_refusal_sweep(cfg, paths, args.ids, args.seeds, tuple(args.temps), args.system_file)
+        )
         return 0
 
     if args.cmd == "tools":
