@@ -600,6 +600,9 @@ def run_refusal_sweep(
 
     with r._server(fast, FAST_PORT, "gpu") as fast_server:  # pyright: ignore[reportPrivateUsage]
         whisper = load_whisper(fetch_stt(paths, stt), stt.compute_type)
+        r.results["residents"]["vram_used_mib"] = vram_used_mib()
+        r.results["residents"]["vram_total_mib"] = vram_total_mib()
+        r.save()
         try:
             for mid in ids:
                 m = next(x for x in cfg.llm if x.id == mid)
