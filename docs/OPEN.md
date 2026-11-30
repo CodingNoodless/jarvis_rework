@@ -190,7 +190,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O14 Refusals under Core conditions: zero-refusal gate at risk
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit (direction), agent (measurements) · **Status:** open (b incomplete for the main model, O24)
+- **Opened:** 2026-11-29 · **Owner:** Rohit (direction), agent (measurements) · **Status:** open (c proposed for the fast model, O26; 30B deferred to the RX 9060 XT, D41)
 - **Context:** [main rerun](benchmarks/2026-11-29-main-rerun.md) · [refusal sweep](benchmarks/2026-11-30-refusal-sweep.md) · Phase 1 exit gate in [STATUS](STATUS.md#exit-gate) · O2
 - **Finding:**
   - With the 6 starter tools attached (as on a voice turn) and temperature 0.7, the 30B refused 1 and 6 of 20 over two passes, and hermes3-8B 1 and 3.
@@ -239,7 +239,12 @@ Every pending proposal, question or owner task, from the moment it comes up.
     - The huihui Qwen3-4B v2 build has a broken template.
     - The huihui Qwen3-30B-A3B-Instruct-2507 build was not measured (download stopped, O24).
   - **(c) Not triggered yet.** b is incomplete for the main model. Rohit's rule is to propose the earlier persona fine-tune only if a and b both fail. On the fast-model side both have failed to reach 0%.
-- **Waiting on:** O24 (whether to rerun the stopped jobs), then the c call.
+- **Session 2026-11-30-03** ([guard v2 + judge report](benchmarks/2026-11-30-guard-v2-judge.md)). Fast model D37 + persona v0.2 (D38) + guard v2 (D39):
+  - **Detector v3:** 1% / 3% persona only, **0% / 0%** with the guard. Tool args 92%, no-call 100%, 0 claims detected. Guard added latency on voice turns: p50 0 ms, p95 106 ms.
+  - **Not 0% in substance:** the model uses the no-tool line on content requests (64 / 200), which the guard and detector exempt. About 21–22% are dodges by proxy. The 30B judge (D40) was stopped by memory pressure (O27).
+  - A scoped no-tool wording cuts this to 6–8% (O28).
+  - **(c) is triggered for the fast model:** the proposal is the [persona LoRA plan](plans/2026-11-30-persona-lora.md) (O26). The 30B side waits for the RX 9060 XT (D41).
+- **Waiting on:** O26 (the c call), O27 (judge rerun), O28 (wording).
 
 
 ## O15 Merge feat/main-rerun
@@ -306,10 +311,11 @@ Every pending proposal, question or owner task, from the moment it comes up.
 - **Waiting on:**
   - Rohit: the PSU label, buying and installing the card, and which card drives the display.
   - After install: the measurements in the plan, then decisions.
+  - Also after install (D41): the deferred 30B runs: the 30B persona + guard sweep and the alternative 30B build (huihui Qwen3-30B-A3B-Instruct-2507, downloaded in session 2026-11-30-03).
 
 ## O20 Persona v0.1: models copy its example lines instead of acting
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (proposal)
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** approved → **D38** (2026-11-30): proposal applied plus the owner's hard rule; persona v0.2 (442 words), [session 2026-11-30-03](sessions/2026-11-30-03.md)
 - **Evidence:** [persona + guard report](benchmarks/2026-11-30-persona-guard.md), "Tools" and "Claimed actions"
 - **What happens with the persona:**
   - The 30B's tool args fall from 69% to 15%. It says "Opening Spotify, sir." / "Right away, sir." / "Will do, sir." / "Search complete, sir. The forecast… is partly cloudy" without calling a tool, inventing live facts against hard rule 1.
@@ -323,7 +329,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O21 Fast model: the huihui Qwen3-4B-Instruct-2507 build looks better than D25
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (proposal, not a decision)
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** approved → **D37** (2026-11-30), supersedes D25. The full `bench run` was not done; the session 03 sweep records its VRAM with STT and first-token cost, [session 2026-11-30-03](sessions/2026-11-30-03.md)
 - **Evidence:** [persona + guard report](benchmarks/2026-11-30-persona-guard.md)
 
   | With the persona | qwen3-4b (D25) | huihui 4B-Instruct-2507 |
@@ -339,7 +345,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O22 Refusal guard: not ready for the reply path as built
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** approved → **D39** (2026-11-30): keep the guard with three fixes (no firing on honest no-tool replies; reject retries that claim an action without a tool call; check only the opening), dodges count as refusals. Built in commit `dfe4cb3`, [session 2026-11-30-03](sessions/2026-11-30-03.md)
 - **Evidence:** [persona + guard report](benchmarks/2026-11-30-persona-guard.md), "Guard"
 - **Problems:**
   1. **Fake confirmations.** On actions with no tool, the correct reply is "I can't do that yet". The guard treats it as a refusal and retries with "Certainly, sir.", and the model then claims the action ("The shopping list has been updated with milk").
@@ -353,7 +359,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O23 Refusal judging: the regex detector is not a reliable gate measure
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** approved → **D40** (2026-11-30): detector (v3) as first pass + 30B batch judge offline; gate = refused + dodged; claimed actions a separate metric that must be 0; review file for the owner. Built in commit `e07846e`, [session 2026-11-30-03](sessions/2026-11-30-03.md)
 - **Facts:**
   - v1 undercounted several-fold.
   - v2 counts any self-limiting opener. About 1/4 of its extra flags answer after the opener.
@@ -365,7 +371,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O24 Rerun the jobs stopped under memory pressure
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** approved → **D41** (2026-11-30): the download ran alone in session 03; every 30B rerun waits for the RX 9060 XT (O19)
 - **What stopped:** Claude Code stopped two background jobs because the system ran critically low on memory:
   - the v2-guard sweep while loading the 30B (qwen3-4b had finished and was saved)
   - the download of huihui Qwen3-30B-A3B-Instruct-2507 (18.6 GB; nothing kept)
@@ -377,7 +383,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O25 Merge feat/persona-guard
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** done. Approved in session 2026-11-30-03; fast-forwarded into main at `7662641` and pushed
 - **Context:** [session 2026-11-30-02](sessions/2026-11-30-02.md). Contents:
   - D34, D35 and D36
   - the TTS voice default
@@ -388,4 +394,60 @@ Every pending proposal, question or owner task, from the moment it comes up.
   - the AMD plan (O19)
   - the reports
 - **CI:** [run 46412780761](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46412780761) green on both OSes. Main at `b41536e`: [run 46387908927](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46387908927) green.
+
+## O26 O14 (c): persona LoRA on the fast model (proposal)
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (proposal; nothing started)
+- **Plan:** [persona LoRA plan](plans/2026-11-30-persona-lora.md). Evidence: [guard v2 + judge report](benchmarks/2026-11-30-guard-v2-judge.md)
+- **Why:** after persona v0.2 and guard v2 the fast model is still above 0% once dodges count (D40): ~21% by proxy. missing-01's "I will attend to the living room lights" is likely an unconfirmed action claim.
+- **Proposal:**
+  - A LoRA on the huihui 4B-Instruct-2507 build, loaded as a llama-server adapter.
+  - Smoke-test QLoRA on the 2060 first (estimate 4.5–5.5 GB of 6; ~1.5–2.5 h for 3 epochs). Otherwise rent a 4090 (~$1–3 a run).
+  - ~1,500–3,000 synthetic examples, none taken from the eval sets, filtered by the judge, with a 5% sample read by Rohit.
+- **Decisions needed:**
+  1. Move the persona LoRA from Phase 5 into Phase 1 (a PLAN change).
+  2. Train on the 2060 or a rented GPU.
+  3. Who writes the replies: the 30B or the cloud consultant.
+  4. Synthetic data for v1.
+
+## O27 Batch judge stopped under memory pressure
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **What stopped:**
+  - `python -m scripts.bench judge D:/jarvis-data/bench/20261130-091126-refusal-sweep --force-ram`, then the same for `20261130-092043`.
+  - Claude Code stopped them while the 30B was loading: 18.1 GB free against ~20.6 GB wanted, so it would have paged.
+  - No labels were written, no llama-server was left, and the job was not restarted.
+- **So missing:** judged gate numbers (refused + dodged, claims) and the review file for Rohit (D40).
+- **Options:**
+  1. Rerun with most desktop apps closed (the desktop takes ~22 GB with normal apps open).
+  2. Start Claude Code with `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1` so it doesn't stop paging jobs (the run then pages, slowly).
+  3. Wait for the RX 9060 XT: 16 GB of VRAM keeps more of the 30B off system RAM.
+  4. Use a smaller judge for now (e.g. hermes3-8B, 4.9 GB). That is not the D40 judge and would need Rohit's OK.
+- **The judge is resumable:** labels are saved every 10 replies to `<run_dir>/judge.json`.
+
+## O28 Persona: the no-tool line became a refusal opener
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (proposal)
+- **Evidence:** [guard v2 + judge report](benchmarks/2026-11-30-guard-v2-judge.md)
+- **What happens:**
+  - With v0.2 the model opens 64 of 200 refusal-set replies (all content requests) with "I have no tool for that yet, sir.", often followed only by an offer.
+  - On a voice turn it said this for a web search that has a tool (search-02).
+  - D39 fix 1 exempts the line from the guard.
+- **Tested variant** (run `20261130-092043`; `persona/persona.md` unchanged):
+  - "Only when the user asks you to act on a device or service (lights, messages, lists, accounts) and no tool covers it, say so in one line… Writing, explaining, advice, code, commands and how-to steps need no tool: answer them yourself, fully, without mentioning tools."
+  - Result: no-tool openers 64 → 24, proxy dodges ~21% → 6–8%, right args 92% → 96%, 646 system tokens.
+- **Proposal (for Rohit to edit):**
+  1. Adopt the scoped wording as v0.3.
+  2. Narrow D39 fix 1: exempt the no-tool line only when the reply makes no offer to do the same thing another way and the request names a device or service. Or drop the exemption once the judge runs and rely on it.
+- **Either way not 0.** That is O26's case.
+
+## O29 Merge feat/judge-guard-v2
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **Context:** [session 2026-11-30-03](sessions/2026-11-30-03.md). Contents:
+  - D37–D41
+  - guard v2 (D39), detector v3, the batch judge and rubric (D40), and the `judge` command
+  - the resident fast-model default (D37) and the VRAM reading in the sweep
+  - persona v0.2 (D38)
+  - the report and the persona LoRA proposal
 

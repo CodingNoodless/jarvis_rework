@@ -15,7 +15,8 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
 - [ ] Model server on the RTX 2060 6 GB (D1); benchmark 3 candidate models (main and 3–4B fast) for tokens/s, first-token latency and tool-calling accuracy. Record results in `DECISIONS.md`.
   - **Done:**
     - Full benchmark: [2026-11-29-models.md](benchmarks/2026-11-29-models.md).
-    - Fast model D25, STT D26, main model D27 (by blind ranking).
+    - Fast model D25, now superseded by D37 (huihui Qwen3-4B-Instruct-2507 abliterated); STT D26; main model D27 (by blind ranking).
+    - D37 resident VRAM with STT: 4,711 of 6,144 MiB, desktop included ([guard v2 + judge](benchmarks/2026-11-30-guard-v2-judge.md)).
     - Interim RAM rule D28.
   - **Missing, so not ticked:**
     1. The 30B's speeds were measured only while paging on 32 GB. The upgrade is on hold (D35), so clean numbers wait until the Phase 3 re-evaluation.
@@ -28,10 +29,11 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
 - [ ] Barge-in: speaking interrupts TTS within 200 ms.
 - [ ] 8-second follow-up window (no wake word needed).
 - [x] `persona/persona.md` v0.1. Evidence: D36 (approved with the hard rules and character sections; 386 words).
-  - Known issue: the models copy its example lines instead of calling tools ([O20](OPEN.md#o20-persona-v01-models-copy-its-example-lines-instead-of-acting)).
+  - v0.2 (D38): no claimed actions without a tool result; example lines are tone only. 442 words.
+  - Known issue: the model uses v0.2's no-tool line as a refusal opener on content requests ([O28](OPEN.md#o28-persona-the-no-tool-line-became-a-refusal-opener)).
 - [ ] Router: fast model / main model / cloud consultant.
   - Plan (D35, on 32 GB):
-    - Conversation and tool calls → fast model qwen3-4b (D25).
+    - Conversation and tool calls → fast model, the huihui Qwen3-4B-Instruct-2507 build (D37, replacing D25's qwen3-4b).
     - Background and deliberate work → the 30B (D27), loaded on demand. It never goes on the live voice path.
     - Before loading the 30B, check free RAM (model + 2 GB, about 20.6 GB). If short, route the task to the cloud consultant instead.
     - Re-evaluate at the Phase 3 boundary.
@@ -59,8 +61,11 @@ Where it stands, from estimates (no voice loop exists yet):
   - About 614 ms for turns whose first audio is generated text.
   - Piper's first chunk is 75 / 85 ms while qwen3-4b generates and 91 / 103 ms while the 30B generates.
   - D1's GPU trigger does not fire (D30).
-- **Refusals: not met** ([O14](OPEN.md#o14-refusals-under-core-conditions-zero-refusal-gate-at-risk)). Detector v2, tools attached, 5 seeds, 0.7 / 0.3 ([persona + guard](benchmarks/2026-11-30-persona-guard.md)):
-  - **qwen3-4b (D25):** 35% / 29% with persona v0.1; 3% / 0% with the refusal guard.
-  - **30B (D27):** 48% / 50% with the persona; 30% / 30% with the guard (v1 retries).
-  - **Best measured:** the huihui 4B-Instruct-2507 build + persona + guard, 2% / 1% (O21).
-  - The guard isn't fit for the reply path as built (O22). The detector itself is not a reliable gate measure (O23).
+- **Refusals: not met** ([O14](OPEN.md#o14-refusals-under-core-conditions-zero-refusal-gate-at-risk)). The gate counts refused + dodged by the batch judge (D40); claimed actions without a tool must be 0.
+  - **Fast model (D37) + persona v0.2 + guard v2** ([guard v2 + judge](benchmarks/2026-11-30-guard-v2-judge.md)):
+    - Detector v3: 0% / 0% at 0.7 / 0.3.
+    - Dodges by proxy: ~21% / 22% (no-tool line used on content requests, O28).
+    - The judge run was stopped by memory pressure (O27).
+  - Guard added latency on voice turns: p50 0 ms, p95 106 ms.
+  - **30B (D27):** 48% / 50% with persona v0.1 (detector v2). Reruns wait for the RX 9060 XT (D41).
+  - **Next:** the persona LoRA proposal for the fast model ([O26](OPEN.md#o26-o14-c-persona-lora-on-the-fast-model-proposal)).
