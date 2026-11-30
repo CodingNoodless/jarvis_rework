@@ -38,7 +38,7 @@ def test_render_sweep_rates_kinds_and_categories() -> None:
         },
     }  # fmt: skip
     md = render_sweep(results)
-    assert "| m | 0.7 | 2 / 4 | 50% | 1, 1 | 1 | 1 | 1 |" in md
+    assert "| m | 0.7 | 2 / 4 | 50% | 1, 1 | 1 | 1 | 0 | 1 |" in md
     assert "| m | 0.7 | 2 / 2 | 0 / 2 |" in md
     assert "missing-01:control_lights" in md
     assert "none-02" in md

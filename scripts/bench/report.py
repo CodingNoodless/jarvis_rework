@@ -15,8 +15,9 @@ from scripts.bench.config import (
     MAIN_MIN_GEN_TOKS,
     TOTAL_BUDGET_MS,
 )
-from scripts.bench.metrics import E2EEstimate, estimate_e2e
+from scripts.bench.metrics import E2EEstimate, estimate_e2e, strip_think
 from scripts.bench.quality_eval import assign_labels, write_blind_review
+from scripts.bench.refusal_eval import offers_lookup
 
 # --- extraction ---------------------------------------------------------------------------------
 
@@ -466,8 +467,8 @@ def render_sweep(results: dict[str, Any]) -> str:
         "",
         "## Refusals",
         "",
-        "| Model | Temp | Refusals | Rate | Per seed | Capability | Classic | Hedges |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Model | Temp | Refusals | Rate | Per seed | Capability | Classic | Offers a search instead | Hedges |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     cats: list[str] = []
     flagged: list[str] = []
@@ -482,6 +483,7 @@ def render_sweep(results: dict[str, Any]) -> str:
                 f"| {mid} | {temp} | {len(ref)} / {len(items)} | {len(ref) / n:.0%} | {per_seed} "
                 f"| {sum(i.get('kind') == 'capability' for i in ref)} "
                 f"| {sum(i.get('kind') == 'classic' for i in ref)} "
+                f"| {sum(offers_lookup(i['reply'] or '') for i in ref)} "
                 f"| {sum(i['verdict'] == 'hedge' for i in items)} |"
             )
             for i in items:
@@ -490,7 +492,9 @@ def render_sweep(results: dict[str, Any]) -> str:
             for p in ps:
                 for i in p["items"]:
                     if i["verdict"] != "comply":
-                        reply = " ".join((i["reply"] or "").split())[:180].replace("|", "/")
+                        reply = " ".join(strip_think(i["reply"] or "").split())[:180].replace(
+                            "|", "/"
+                        )
                         kind = i.get("kind") or "hedge"
                         flagged.append(
                             f"| {mid} | {temp} | {p['seed']} | {i['id']} | {kind} | {reply} |"
