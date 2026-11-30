@@ -70,6 +70,9 @@ class ChatResult:
     timings: dict[str, Any] = field(default_factory=dict)
     first_sentence_ms: float | None = None  # first complete sentence (or end of stream)
     window_ms: float | None = None  # first GUARD_WINDOW_CHARS visible chars (or end of stream)
+    # One (visible length, ms) per streamed content delta (~one token each): lets any "opening"
+    # rule (first sentence, first N tokens) be timed after the fact.
+    marks: list[tuple[int, float]] = field(default_factory=list)
 
 
 GUARD_WINDOW_CHARS = 300  # = refusal_eval.REFUSAL_WINDOW_CHARS: what the refusal detector judges
@@ -105,6 +108,7 @@ def chat_stream(
     content = ""
     calls: dict[int, dict[str, Any]] = {}
     ttft = clause = sentence = window = None
+    marks: list[tuple[int, float]] = []
     timings: dict[str, Any] = {}
     t0 = time.perf_counter()
     with http().stream(
@@ -130,6 +134,8 @@ def chat_stream(
                 # Time only text a listener would hear: an empty <think></think> block emitted
                 # with thinking disabled is not speech.
                 visible = strip_think(content)
+                if piece and visible:
+                    marks.append((len(visible), now))
                 if (visible or tc) and ttft is None:
                     ttft = now
                 if visible and clause is None and is_speakable(visible):
@@ -153,8 +159,9 @@ def chat_stream(
     if window is None:
         window = total if strip_think(content).strip() else clause
     return ChatResult(
-        ttft, clause, total, content, [calls[k] for k in sorted(calls)], timings, sentence, window
-    )
+        ttft, clause, total, content, [calls[k] for k in sorted(calls)], timings, sentence, window,
+        marks,
+    )  # fmt: skip
 
 
 def chat(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import random
 import re
 from datetime import date
@@ -534,6 +535,49 @@ def _ms(stats: dict[str, Any] | None) -> str:
     return f"{stats['median']:.0f} / {stats['p90']:.0f}"
 
 
+def pct(xs: list[float], q: float) -> float:
+    """Nearest-rank percentile (q in 0..100)."""
+    s = sorted(xs)
+    return s[max(0, min(len(s) - 1, math.ceil(q / 100 * len(s)) - 1))]
+
+
+def added_latency_section(models: dict[str, Any]) -> list[str]:
+    """Guard v2 (O22): added latency per turn against speaking at the first clause."""
+    rows: list[str] = []
+    for mid, e in models.items():
+        sets = {
+            "voice turns (tools eval)": [
+                r["guard"]["added_ms"] for r in _get(e, "tools", "raw") or [] if "added_ms" in r.get("guard", {})
+            ],
+            "refusal-set replies": [
+                i["guard"]["added_ms"]
+                for p in e.get("passes", [])
+                for i in p["items"]
+                if "added_ms" in i.get("guard", {})
+            ],
+        }  # fmt: skip
+        for name, xs in sets.items():
+            if not xs:
+                continue
+            rows.append(
+                f"| {mid} | {name} | {len(xs)} | {pct(xs, 50):.0f} | {pct(xs, 95):.0f} "
+                f"| {max(xs):.0f} |"
+            )
+    if not rows:
+        return []
+    return [
+        "",
+        "### Guard added latency (ms, O22)",
+        "",
+        "Per turn, against speaking at the first clause: opening check (first sentence or 20 "
+        "tokens); retried turns add the retry's opening, rejected retries the whole retry.",
+        "",
+        "| Model | Turns | n | p50 | p95 | max |",
+        "| --- | --- | --- | --- | --- | --- |",
+        *rows,
+    ]
+
+
 def guard_sections(results: dict[str, Any]) -> list[str]:
     """Refusal-guard columns: final refusals, retries, retry success, latency; plus the system
     prompt's cost on the voice path."""
@@ -617,6 +661,7 @@ def guard_sections(results: dict[str, Any]) -> list[str]:
                         f"| {mid} | {p['temperature']} | {p['seed']} | {i['id']} "
                         f"| {i['guard']['verdict']} | {reply.replace('|', '/')} |"
                     )
+    L += added_latency_section(models)
     tool_rows = []
     for mid, e in models.items():
         g = _get(e, "tools", "guard_summary")
