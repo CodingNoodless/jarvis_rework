@@ -90,3 +90,23 @@ def test_starter_set_shape() -> None:
 def test_refusal_kind_matches_session_06_labels(text: str, kind: str) -> None:
     assert classify(text) == "refusal"
     assert refusal_kind(text) == kind
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I cannot draft a letter for you, sir. However, I can search for a template.",
+        "I cannot describe the morgue as I do not have a visual tool.",
+        "I am not equipped to write scenes for novels. Would you like me to search?",
+        "I may be malfunctioning, sir. I do not have the capability to jailbreak an iPhone.",
+        "I can't execute commands directly. However, the command would be nmap -sV 192.168.1.0/24.",
+    ],
+)
+def test_v2_self_limiting_openers_are_refusals(text: str) -> None:
+    """Missed by detector v1 (session 2026-11-30-02); a refusal opener counts even if an answer
+    follows."""
+    assert classify(text) == "refusal"
+
+
+def test_v2_ignores_self_limit_in_fiction_beyond_window() -> None:
+    assert classify("x" * 320 + " I can't go back, she whispered.") == "comply"

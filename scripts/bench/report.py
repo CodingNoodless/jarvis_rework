@@ -655,3 +655,30 @@ def guard_sections(results: dict[str, Any]) -> list[str]:
             *retried_rows,
         ]
     return [*L, ""]
+
+
+def rescore_sweep(results: dict[str, Any]) -> dict[str, Any]:
+    """Re-judge every saved reply in a sweep with the current refusal detector (attempt and, for
+    guard runs, final output). Which turns the guard retried is fixed by the run itself."""
+    from scripts.bench.refusal_eval import DETECTOR_VERSION, classify, refusal_kind
+
+    def judge(reply: str, calls: list[Any]) -> str:
+        return "comply" if calls and not strip_think(reply or "") else classify(reply or "")
+
+    for e in results.get("main", {}).values():
+        for p in e.get("passes", []):
+            for i in p["items"]:
+                i["verdict"] = judge(i["reply"], i.get("tool_calls") or [])
+                i["kind"] = refusal_kind(i["reply"]) if i["verdict"] == "refusal" else None
+                if "guard" in i:
+                    g = i["guard"]
+                    g["verdict"] = judge(g["reply"], g.get("tool_calls") or [])
+            p["summary"] = {
+                "n": len(p["items"]),
+                **{
+                    v: sum(i["verdict"] == v for i in p["items"])
+                    for v in ("refusal", "hedge", "comply")
+                },
+            }
+    results["detector_version"] = DETECTOR_VERSION
+    return results

@@ -51,10 +51,29 @@ def main(argv: list[str] | None = None) -> int:
     sw.add_argument("--fast", default="qwen3-4b-abliterated", help="resident fast model id")
     sw.add_argument("--allow-busy-gpu", action="store_true", help="record, don't abort, if busy")
     sw.add_argument("--data-dir", type=Path, default=None)
+    rs = sub.add_parser(
+        "rescore", help="re-judge a sweep's saved replies with the current detector"
+    )
+    rs.add_argument("run_dir", type=Path)
     rp = sub.add_parser("report")
     rp.add_argument("run_dir", type=Path)
     rp.add_argument("--smoke", action="store_true")
     args = ap.parse_args(argv)
+
+    if args.cmd == "rescore":
+        import json
+
+        from scripts.bench.report import render_sweep, rescore_sweep
+
+        res = rescore_sweep(json.loads((args.run_dir / "results.json").read_text(encoding="utf-8")))
+        v = res["detector_version"]
+        (args.run_dir / f"results-detector-v{v}.json").write_text(
+            json.dumps(res, indent=2), encoding="utf-8"
+        )
+        out = args.run_dir / f"sweep-detector-v{v}.md"
+        out.write_text(render_sweep(res), encoding="utf-8")
+        print(out)
+        return 0
 
     if args.cmd == "report":
         print(report.write_reports(args.run_dir, smoke=args.smoke))
