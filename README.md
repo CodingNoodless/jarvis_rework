@@ -24,6 +24,7 @@ uv run pytest -q                                    # tests
 uv run python -m scripts.bench run --smoke          # benchmark harness self-test (~5 min)
 uv run python -m scripts.bench run                  # full model benchmark
 uv run python -m scripts.bench.record_clips         # record STT clips (--list-devices, --device, --tag)
+uv run python -m scripts.bench stt                # rerun STT only on all recorded clips (glasses-hfp)
 ```
 
 ## Layout
