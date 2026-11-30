@@ -39,7 +39,19 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 - **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
 - **Context:** [RAM plan](benchmarks/2026-11-29-ram-plan.md) · D27 (30B main) · D28 (interim: 30B on demand only)
+- **Trade-off on record (session 05):**
+  - **No-upgrade fallback: hermes3-llama3.1-8b.**
+    - With the right template it scores 100% on tool arguments ([tools rerun](benchmarks/2026-11-29-tools-rerun.md)).
+    - It stays resident at 6.1 GB with 10 GB still free, runs at 29.7 tok/s, and takes 7.3 s for a 2k-token prompt ([models](benchmarks/2026-11-29-models.md)).
+  - **Against it:**
+    - It ranked last in the blind review (D27).
+    - It had 1 refusal and 1 hedge of 20 in the full run, and the Phase 1 gate needs zero refusals.
+    - The full run used its embedded template. In the tools rerun with the tool-use template it scored 0 refusals and 0 hedges of 20. That is one run under a different system prompt, not a fix.
+  - **The 30B (D27):**
+    - Best eligible quality, 73% tool arguments, 0/20 refusals.
+    - It needs 64 GB to stay loaded; on 32 GB it runs on demand only (D28).
 - **After any upgrade (agent):**
+  - Re-check the `--threads 4` cap (D31).
   - Rerun the 30B without paging.
   - Measure the fast model's first token and STT while the 30B generates (the gap noted in session 03).
 - **Measured:**
@@ -137,18 +149,26 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O11 Cap the 30B's llama-server at --threads 4
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** approved → **D31** (2026-11-29)
 - **Context:** O1 · [TTS report, "TTS under LLM load"](benchmarks/2026-11-29-tts-options.md#tts-under-llm-load-session-03)
 - **Numbers:** Piper's first chunk while the 30B generates: 91 / 103 ms (median / p90) at default threads, 80 / 93 ms with `--threads 4`. The 30B ran at 24.2 vs 25.2 t/s, within noise while paging.
 - **Options:**
   - Cap it at 4: a small margin gain for Piper.
   - Leave the default: the budget holds either way.
   - Re-measure after O2, since the 30B's speed without paging may react differently to the cap.
+- **Resolution:** approved by Rohit in session 05, logged as D31. Re-check after any RAM upgrade (O2).
 
 
 ## O12 Merge feat/voices-o8
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** done
 - **Context:** [session 04](sessions/2026-11-29-04.md)
 - **Contents:** D29 and D30, the Piper voice bench and report, the chat-template override and `tools` command, the tools rerun report, STATUS, README and the plan note.
-- **CI:** [run 46367103321](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46367103321) green on both OSes at `97042a3`. The session-note commit follows.
+- **CI:** [run 46367103321](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46367103321) green on both OSes at `97042a3`; the session-note commit's run 46367269548 is green too.
+- **Resolution:** approved in session 05. Fast-forwarded into main at `74da459` and pushed.
+
+## O13 Merge docs/o11-o2
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Context:** [session 05](sessions/2026-11-29-05.md). Docs only: D31, D32, the O2 trade-off, and O11/O12 closed.
+- **CI:** see session 05.
