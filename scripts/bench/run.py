@@ -480,7 +480,8 @@ def run_main_compare(
     fast = next(m for m in cfg.llm if m.id == FAST_MODEL_ID)  # D37
     stt = next(s for s in cfg.stt if s.id == "small.en")  # D26
     tools = load_tools()
-    r.results["residents"] = {"fast": fast.id, "stt": stt.id}
+    residents: dict[str, Any] = {"fast": fast.id, "stt": stt.id}
+    r.results["residents"] = residents
     with r._server(fast, FAST_PORT, "gpu"):  # pyright: ignore[reportPrivateUsage]
         whisper = load_whisper(fetch_stt(paths, stt), stt.compute_type)
         try:
@@ -577,7 +578,8 @@ def run_refusal_sweep(
     fast = next(m for m in cfg.llm if m.id == fast_id)
     stt = next(s for s in cfg.stt if s.id == "small.en")  # D26
     tools = load_tools()
-    r.results["residents"] = {"fast": fast.id, "stt": stt.id}
+    residents: dict[str, Any] = {"fast": fast.id, "stt": stt.id}
+    r.results["residents"] = residents
 
     def measure(m: LLMCandidate, url: str) -> dict[str, Any]:
         out: dict[str, Any] = {"id": m.id, "chat_template": m.chat_template or "embedded"}
@@ -600,8 +602,8 @@ def run_refusal_sweep(
 
     with r._server(fast, FAST_PORT, "gpu") as fast_server:  # pyright: ignore[reportPrivateUsage]
         whisper = load_whisper(fetch_stt(paths, stt), stt.compute_type)
-        r.results["residents"]["vram_used_mib"] = vram_used_mib()
-        r.results["residents"]["vram_total_mib"] = vram_total_mib()
+        residents["vram_used_mib"] = vram_used_mib()
+        residents["vram_total_mib"] = vram_total_mib()
         r.save()
         try:
             for mid in ids:
