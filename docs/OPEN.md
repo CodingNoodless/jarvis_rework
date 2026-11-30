@@ -205,4 +205,4 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 - **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
 - **Context:** [session 06](sessions/2026-11-29-06.md). Contents: the `main-compare` command, refusal eval with tools and seed, label pool, the 30B thread cap in `models.toml` (D31), the main-rerun report and blind review, and the O2/O14/STATUS updates.
-- **CI:** recorded below once green.
+- **CI:** [run 46372858897](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46372858897) green on both OSes. Main at `3f276d0`: [run 46370817893](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46370817893) green.
