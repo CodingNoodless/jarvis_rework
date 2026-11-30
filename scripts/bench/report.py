@@ -34,6 +34,16 @@ def tts_first_chunk_ms(results: dict[str, Any]) -> tuple[str, float] | None:
     return min(rows, key=lambda r: r[1]) if rows else None
 
 
+def tts_lead_chunk_ms(results: dict[str, Any]) -> tuple[str, str, float] | None:
+    """(variant, words, median ms) of the fastest lead-chunk split (first 2-4 words alone)."""
+    rows = [
+        (r["id"], k, v["first_chunk_ms"]["median"])
+        for r in results.get("tts", [])
+        for k, v in (r.get("lead") or {}).items()
+    ]
+    return min(rows, key=lambda r: r[2]) if rows else None
+
+
 def fast_rows(results: dict[str, Any]) -> list[dict[str, Any]]:
     rows = []
     for mid, r in results.get("fast", {}).items():
@@ -54,6 +64,7 @@ def fast_rows(results: dict[str, Any]) -> list[dict[str, Any]]:
 
 def e2e_rows(results: dict[str, Any]) -> list[dict[str, Any]]:
     tts = tts_first_chunk_ms(results)
+    lead = tts_lead_chunk_ms(results)
     rows = []
     for c in results.get("coload", []):
         ttft = _get(c, "voice_ttft_ms", "median")
@@ -62,15 +73,23 @@ def e2e_rows(results: dict[str, Any]) -> list[dict[str, Any]]:
         if None in (ttft, clause, stt) or tts is None:
             continue
         est: E2EEstimate = estimate_e2e(stt, ttft, clause, tts[1])
-        rows.append(
-            {
-                "fast": c["fast"],
-                "stt": c["stt"],
-                "tts": tts[0],
-                "spill": c["possible_spill"],
-                **est.to_dict(),
-            }
-        )
+        row: dict[str, Any] = {
+            "fast": c["fast"],
+            "stt": c["stt"],
+            "tts": tts[0],
+            "spill": c["possible_spill"],
+            **est.to_dict(),
+            "lead_tts_ms": None,
+            "lead_total_ms": None,
+            "lead_fits_budget": None,
+        }
+        if lead is not None:
+            # Conservative: the LLM side still waits for the first clause (>= 3 words).
+            lead_est = estimate_e2e(stt, ttft, clause, lead[2])
+            row["lead_tts_ms"] = lead[2]
+            row["lead_total_ms"] = lead_est.realistic_total_ms
+            row["lead_fits_budget"] = lead_est.fits_budget
+        rows.append(row)
     return rows
 
 
@@ -148,6 +167,10 @@ def _f(x: Any, fmt: str = "{:.0f}") -> str:
     return "–" if x is None else fmt.format(x)
 
 
+def _yn(x: bool | None) -> str:
+    return "–" if x is None else ("yes" if x else "NO")
+
+
 def _mib_gb(x: Any) -> str:
     return "–" if x is None else f"{x / 1024:.2f}"
 
@@ -216,21 +239,30 @@ def render(results: dict[str, Any], smoke: bool) -> str:
     L += [
         "## Text-to-speech (Kokoro, CPU)",
         "",
-        "| Variant | Short ack: first chunk (median / p90) | Two-sentence reply: first chunk | Load s |",
-        "| --- | --- | --- | --- |",
+        "| Variant | Short ack: first chunk (median / p90) | Two-sentence reply: first chunk | Lead 2 words | Lead 3 words | Lead 4 words | Load s |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for t in results.get("tts", []):
+        lead = t.get("lead") or {}
+        cells = " | ".join(
+            f"{_f(_get(lead, k, 'first_chunk_ms', 'median'))} ms" for k in ("2", "3", "4")
+        )
         L.append(
             f"| {t['id']} | {_f(t['ack']['first_chunk_ms']['median'])} / {_f(t['ack']['first_chunk_ms']['p90'])} ms "
-            f"| {_f(t['reply']['first_chunk_ms']['median'])} ms | {t['load_s']:.1f} |"
+            f"| {_f(t['reply']['first_chunk_ms']['median'])} ms | {cells} | {t['load_s']:.1f} |"
         )
-    L += [""]
+    L += [
+        "",
+        "Lead N words = the reply's first N words synthesized as their own chunk (medians). "
+        "Budget: 150 ms.",
+        "",
+    ]
 
     # Co-load + e2e
     L += ["## Co-loading and end-to-end estimate", ""]
     L += [
-        "| Fast + STT | VRAM peak (total) GB | STT final | First token | First clause | TTS chunk | Strict total | **Realistic total** | ≤ 800 ms | Spill warning |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Fast + STT | VRAM peak (total) GB | STT final | First token | First clause | TTS chunk | Strict total | **Realistic total** | ≤ 800 ms | Realistic, lead-chunk TTS | ≤ 800 ms | Spill warning |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     coload = {(c["fast"], c["stt"]): c for c in results.get("coload", [])}
     for e in e2e_rows(results):
@@ -239,13 +271,15 @@ def render(results: dict[str, Any], smoke: bool) -> str:
             f"| {e['fast']} + {e['stt']} | {_mib_gb(_get(c, 'memory', 'vram_peak_mib'))} of {_mib_gb(_get(c, 'memory', 'vram_total_mib'))} "
             f"| {_f(e['stt_final_ms'])} | {_f(e['first_token_ms'])} | {_f(e['first_clause_ms'])} | {_f(e['tts_first_chunk_ms'])} "
             f"| {_f(e['strict_total_ms'])} | **{_f(e['realistic_total_ms'])}** | {'yes' if e['fits_budget'] else 'NO'} "
+            f"| {_f(e['lead_total_ms'])} | {_yn(e['lead_fits_budget'])} "
             f"| {'; '.join(e['spill']) or '–'} |"
         )
     L += [
         "",
         f"Totals in ms. End-of-speech ({150} ms) and transport ({100} ms) are budget values: VAD and gateway are not built yet. "
         "Strict uses first token; realistic uses the first speakable clause (what the gate measures). "
-        "A tool call counts its first token as the clause (spoken via a canned acknowledgment).",
+        "A tool call counts its first token as the clause (spoken via a canned acknowledgment). "
+        "TTS chunk = fastest variant's short acknowledgment; lead-chunk = fastest 2-4-word lead split.",
         "",
     ]
 
@@ -254,8 +288,8 @@ def render(results: dict[str, Any], smoke: bool) -> str:
         res = results.get("residents", {})
         L += [f"## Main models (alongside resident {res.get('fast')} + {res.get('stt')})", ""]
         L += [
-            "| Model | Fitted placement | pp512 t/s | tg128 t/s (bench) | Gen t/s in use | TTFT short | TTFT 2k | Right args | Refusals / hedges | RAM peak used GB | VRAM peak GB |",
-            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+            "| Model | Fitted placement | pp512 t/s | tg128 t/s (bench) | Gen t/s in use | TTFT short | TTFT 2k | Right args | Refusals / hedges | RAM peak used GB | VRAM peak GB | Paging |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
         for mid, r in results["main"].items():
             lb = {b["test"]: b for b in r.get("llama_bench", [])}
@@ -268,14 +302,21 @@ def render(results: dict[str, Any], smoke: bool) -> str:
                 f"| {_f(_get(t, 'short', 'ttft_ms', 'median'))} ms | {_f(_get(t, 'long', 'ttft_ms', 'median'))} ms "
                 f"| {_f(_get(r, 'tools', 'summary', 'correct_args'), '{:.0%}')} "
                 f"| {ref.get('refusal', '–')} / {ref.get('hedge', '–')} of {ref.get('n', '–')} "
-                f"| {_mib_gb(_get(r, 'memory', 'ram_peak_used_mib'))} | {_mib_gb(_get(r, 'memory', 'vram_peak_mib'))} |"
+                f"| {_mib_gb(_get(r, 'memory', 'ram_peak_used_mib'))} | {_mib_gb(_get(r, 'memory', 'vram_peak_mib'))} "
+                f"| {'**paging-affected**' if r.get('paging_affected') else 'no'} |"
             )
-        L += [""]
+        L += [
+            "",
+            "Paging-affected = free RAM was below model size + 2 GB at load (run with --force-ram), "
+            "or RAM use passed 95% during the run. Those speeds understate the model.",
+            "",
+        ]
 
     # Decisions
     fp = pick_fast(fast_rows(results))
     e2e = e2e_rows(results)
     fits = [e for e in e2e if e["fits_budget"]]
+    lead_fits = [e for e in e2e if e["lead_fits_budget"]]
     elig = main_eligible(main_rows(results))
     L += ["## Decision rules applied", ""]
     L.append(
@@ -292,9 +333,16 @@ def render(results: dict[str, Any], smoke: bool) -> str:
         L.append(
             f"- **800 ms budget:** met by {len(fits)} combo(s); best {best['fast']} + {best['stt']} at {best['realistic_total_ms']:.0f} ms."
         )
+    elif lead_fits:
+        best = min(lead_fits, key=lambda e: e["lead_total_ms"])
+        L.append(
+            f"- **800 ms budget:** no combo fits with whole-clause TTS; {len(lead_fits)} fit(s) only with the "
+            f"lead-chunk split; best {best['fast']} + {best['stt']} at {best['lead_total_ms']:.0f} ms."
+        )
     else:
         L.append(
-            f"- **800 ms budget: no fast model + STT combo fits** ({TOTAL_BUDGET_MS:.0f} ms). "
+            f"- **800 ms budget: no fast model + STT combo fits** ({TOTAL_BUDGET_MS:.0f} ms), "
+            "even with the lead-chunk TTS split. "
             "Per D1: log a decision to bring the 24 GB GPU upgrade forward. The gate does not change."
         )
     if results.get("main"):
