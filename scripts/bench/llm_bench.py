@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -67,6 +68,10 @@ class ChatResult:
     content: str
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     timings: dict[str, Any] = field(default_factory=dict)
+    first_sentence_ms: float | None = None  # first complete sentence (or end of stream)
+
+
+_SENTENCE_END = re.compile(r"[.!?](\s|$)")
 
 
 def chat_stream(
@@ -78,6 +83,7 @@ def chat_stream(
     temperature: float = 0.0,
     cache_prompt: bool = True,
     timeout_s: float = 600,
+    seed: int = 42,
 ) -> ChatResult:
     """Streamed chat completion. TTFT = first content or tool-call delta (thinking disabled)."""
     body: dict[str, Any] = {
@@ -85,7 +91,7 @@ def chat_stream(
         "stream": True,
         "max_tokens": max_tokens,
         "temperature": temperature,
-        "seed": 42,
+        "seed": seed,
         "cache_prompt": cache_prompt,
         "chat_template_kwargs": NO_THINK,
         "timings_per_token": False,
@@ -94,7 +100,7 @@ def chat_stream(
         body["tools"] = tools
     content = ""
     calls: dict[int, dict[str, Any]] = {}
-    ttft = clause = None
+    ttft = clause = sentence = None
     timings: dict[str, Any] = {}
     t0 = time.perf_counter()
     with http().stream(
@@ -124,6 +130,8 @@ def chat_stream(
                     ttft = now
                 if visible and clause is None and is_speakable(visible):
                     clause = now
+                if sentence is None and _SENTENCE_END.search(visible):
+                    sentence = now
                 for c in tc:
                     slot = calls.setdefault(
                         c.get("index", 0), {"name": "", "arguments": "", "id": c.get("id")}
@@ -134,7 +142,11 @@ def chat_stream(
     total = (time.perf_counter() - t0) * 1000
     if clause is None and calls and ttft is not None:
         clause = ttft  # a tool call is spoken via a canned acknowledgment, not generated text
-    return ChatResult(ttft, clause, total, content, [calls[k] for k in sorted(calls)], timings)
+    if sentence is None:
+        sentence = total if strip_think(content).strip() else clause
+    return ChatResult(
+        ttft, clause, total, content, [calls[k] for k in sorted(calls)], timings, sentence
+    )
 
 
 def chat(
@@ -178,6 +190,7 @@ def ttft_suite(
     count_tokens: Any,
     tools: list[dict[str, Any]],
     reps: int = 5,
+    system: str = VOICE_SYSTEM,
 ) -> dict[str, Any]:
     """Three time-to-first-token conditions.
 
@@ -187,7 +200,7 @@ def ttft_suite(
             (what the live voice path sees). Used for the 250 ms rule.
     """
     out: dict[str, Any] = {}
-    sys_msg = {"role": "system", "content": VOICE_SYSTEM}
+    sys_msg = {"role": "system", "content": system}
 
     short = [
         chat_stream(base_url, [sys_msg, {"role": "user", "content": SHORT_PROMPTS[i % 5]}],

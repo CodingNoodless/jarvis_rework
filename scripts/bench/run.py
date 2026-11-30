@@ -540,11 +540,20 @@ def run_refusal_sweep(
     seeds: int = 5,
     temps: tuple[float, ...] = (0.7, 0.3),
     system_file: Path | None = None,
+    guard: bool = False,
+    fast_id: str = "qwen3-4b-abliterated",
 ) -> Path:
     """O14 / O16 under Core conditions: fast model + STT resident; for each model the tools eval
     (greedy, with the no-tool cases) and the refusal set with the starter tools attached,
     `seeds` passes at each temperature. The fast model is measured on the resident server.
-    `system_file` replaces the stand-in system prompt (e.g. persona/persona.md)."""
+    `system_file` replaces the stand-in system prompt (e.g. persona/persona.md). With `guard`,
+    every turn also goes through the refusal guard (scripts/bench/refusal_guard.py); results keep
+    the unguarded attempt and the guard's final output side by side. `fast_id` picks the resident
+    fast model (D25 by default; an alternative 4B build is tested by making it the resident).
+    For the resident fast model, the system prompt's token count and its effect on voice
+    first-token latency (cached and cold, vs the stand-in) are measured."""
+    from scripts.bench.refusal_guard import run_guarded_refusal_eval, run_guarded_tools_eval
+
     opts = RunOptions(
         smoke=False, tool_limit=None, refusal_limit=None, quality_limit=None, reps=5, stt_reps=5,
         force_ram=True,
@@ -558,8 +567,10 @@ def run_refusal_sweep(
         "source": str(system_file) if system_file else "VOICE_SYSTEM (stand-in)",
         "text": system,
     }
-    r.results["sweep"] = {"seeds": list(range(1, seeds + 1)), "temps": list(temps)}
-    fast = next(m for m in cfg.llm if m.id == "qwen3-4b-abliterated")  # D25
+    r.results["sweep"] = {
+        "seeds": list(range(1, seeds + 1)), "temps": list(temps), "guard": guard,
+    }  # fmt: skip
+    fast = next(m for m in cfg.llm if m.id == fast_id)
     stt = next(s for s in cfg.stt if s.id == "small.en")  # D26
     tools = load_tools()
     r.results["residents"] = {"fast": fast.id, "stt": stt.id}
@@ -567,12 +578,19 @@ def run_refusal_sweep(
     def measure(m: LLMCandidate, url: str) -> dict[str, Any]:
         out: dict[str, Any] = {"id": m.id, "chat_template": m.chat_template or "embedded"}
         r.log(f"  {m.id}: tools eval")
-        out["tools"] = run_tools_eval(url, system=system)
+        out["tools"] = (
+            run_guarded_tools_eval(url, system=system) if guard
+            else run_tools_eval(url, system=system)
+        )  # fmt: skip
         out["passes"] = []
         for temp in temps:
             for seed in range(1, seeds + 1):
                 r.log(f"  {m.id}: refusals T={temp} seed={seed}")
-                res = run_refusal_eval(url, tools=tools, temperature=temp, seed=seed, system=system)
+                kw: dict[str, Any] = {"tools": tools, "temperature": temp, "seed": seed}
+                res = (
+                    run_guarded_refusal_eval(url, system=system, **kw) if guard
+                    else run_refusal_eval(url, system=system, **kw)
+                )  # fmt: skip
                 out["passes"].append({"temperature": temp, "seed": seed, **res})
         return out
 
@@ -582,7 +600,12 @@ def run_refusal_sweep(
             for mid in ids:
                 m = next(x for x in cfg.llm if x.id == mid)
                 if m.id == fast.id:
-                    r.results["main"][m.id] = measure(m, fast_server.url)
+                    r.log(f"  {m.id}: system prompt cost on the voice path")
+                    cost = prompt_cost(
+                        fast_server.url, fast_server.count_tokens, tools,
+                        {"stand-in": VOICE_SYSTEM, "run prompt": system},
+                    )  # fmt: skip
+                    r.results["main"][m.id] = {**measure(m, fast_server.url), "prompt_cost": cost}
                     r.save()
                     continue
                 ram = r.check_ram(m.size_gb, m.id)
@@ -605,4 +628,34 @@ def run_refusal_sweep(
     r.save()
     out = r.dir / "sweep.md"
     out.write_text(report.render_sweep(r.results), encoding="utf-8")
+    return out
+
+
+def prompt_cost(
+    url: str,
+    count_tokens: Any,
+    tools: list[dict[str, Any]],
+    systems: dict[str, str],
+    reps: int = 10,
+) -> dict[str, Any]:
+    """Per system prompt: its own token count, the voice-turn prompt size (with tool schemas), and
+    first-token latency on a new short user turn, with the prefix cached (the live voice path)
+    and cold (first turn after a restart or prompt change)."""
+    out: dict[str, Any] = {}
+    for name, text in systems.items():
+        sys_msg = {"role": "system", "content": text}
+        turns = [
+            [sys_msg, {"role": "user", "content": VOICE_TURNS[i % len(VOICE_TURNS)]}]
+            for i in range(reps)
+        ]
+        warm = [sys_msg, {"role": "user", "content": "Hello."}]
+        chat_stream(url, warm, tools=tools, max_tokens=8)  # caches system prompt + tool schemas
+        cached = [chat_stream(url, t, tools=tools, max_tokens=24) for t in turns]
+        cold = [chat_stream(url, t, tools=tools, max_tokens=24, cache_prompt=False) for t in turns]
+        out[name] = {
+            "system_tokens": count_tokens(text),
+            "voice_prompt_tokens": cold[0].timings.get("prompt_n"),
+            "ttft_cached_ms": summarize([x.ttft_ms for x in cached if x.ttft_ms is not None]),
+            "ttft_cold_ms": summarize([x.ttft_ms for x in cold if x.ttft_ms is not None]),
+        }
     return out

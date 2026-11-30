@@ -47,6 +47,8 @@ def main(argv: list[str] | None = None) -> int:
     sw.add_argument("--seeds", type=int, default=5)
     sw.add_argument("--temps", type=float, nargs="+", default=[0.7, 0.3])
     sw.add_argument("--system-file", type=Path, default=None, help="e.g. persona/persona.md")
+    sw.add_argument("--guard", action="store_true", help="also run every turn through the guard")
+    sw.add_argument("--fast", default="qwen3-4b-abliterated", help="resident fast model id")
     sw.add_argument("--data-dir", type=Path, default=None)
     rp = sub.add_parser("report")
     rp.add_argument("run_dir", type=Path)
@@ -80,7 +82,16 @@ def main(argv: list[str] | None = None) -> int:
         from scripts.bench.run import run_refusal_sweep
 
         print(
-            run_refusal_sweep(cfg, paths, args.ids, args.seeds, tuple(args.temps), args.system_file)
+            run_refusal_sweep(
+                cfg,
+                paths,
+                args.ids,
+                args.seeds,
+                tuple(args.temps),
+                args.system_file,
+                guard=args.guard,
+                fast_id=args.fast,
+            )
         )
         return 0
 

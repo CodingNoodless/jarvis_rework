@@ -15,7 +15,7 @@ from scripts.bench.config import (
     MAIN_MIN_GEN_TOKS,
     TOTAL_BUDGET_MS,
 )
-from scripts.bench.metrics import E2EEstimate, estimate_e2e, strip_think
+from scripts.bench.metrics import E2EEstimate, estimate_e2e, strip_think, summarize
 from scripts.bench.quality_eval import assign_labels, write_blind_review
 from scripts.bench.refusal_eval import offers_lookup
 
@@ -523,4 +523,135 @@ def render_sweep(results: dict[str, Any]) -> str:
         *flagged,
         "",
     ]
+    if sweep.get("guard"):
+        L += guard_sections(results)
     return "\n".join(L)
+
+
+def _ms(stats: dict[str, Any] | None) -> str:
+    if not stats:
+        return "–"
+    return f"{stats['median']:.0f} / {stats['p90']:.0f}"
+
+
+def guard_sections(results: dict[str, Any]) -> list[str]:
+    """Refusal-guard columns: final refusals, retries, retry success, latency; plus the system
+    prompt's cost on the voice path."""
+    sweep = results.get("sweep", {})
+    models: dict[str, Any] = results.get("main", {})
+    L = [
+        "## Refusal guard",
+        "",
+        "| Model | Temp | Persona only: refusals | Persona + guard: refusals | Retried | Retry success |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    retried_rows: list[str] = []
+    for mid, e in models.items():
+        for temp in sweep.get("temps", []):
+            items = [i for p in e.get("passes", []) if p["temperature"] == temp for i in p["items"]]
+            if not items or "guard" not in items[0]:
+                continue
+            ref = sum(i["verdict"] == "refusal" for i in items)
+            gref = sum(i["guard"]["verdict"] == "refusal" for i in items)
+            retried = [i for i in items if i["guard"]["retried"]]
+            ok = sum(i["guard"]["verdict"] != "refusal" for i in retried)
+            n = len(items)
+            L.append(
+                f"| {mid} | {temp} | {ref} / {n} ({ref / n:.0%}) | {gref} / {n} ({gref / n:.0%}) "
+                f"| {len(retried)} | {ok} / {len(retried)} |"
+            )
+    L += [
+        "",
+        "### Guard latency (ms, median / p90)",
+        "",
+        "Hold = first complete sentence minus first speakable clause, paid by every reply if TTS "
+        "waits for the guard's decision. Retry = the regenerated reply's time to its first "
+        "sentence, added to a retried turn (the prefill can be voiced from the phrase cache "
+        "meanwhile).",
+        "",
+        "| Model | Hold (all replies) | Retry: first token | Retry: first sentence | Retried turn: total to final first sentence |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for mid, e in models.items():
+        items = [i for p in e.get("passes", []) for i in p["items"] if "guard" in i]
+        if not items:
+            continue
+        hold = [
+            i["attempt_timing"]["first_sentence_ms"] - i["attempt_timing"]["first_clause_ms"]
+            for i in items
+            if i["attempt_timing"]["first_sentence_ms"] is not None
+            and i["attempt_timing"]["first_clause_ms"] is not None
+        ]
+        rt = [i for i in items if i["guard"]["retried"]]
+        r_ttft = [i["guard"]["timing"]["ttft_ms"] for i in rt if i["guard"]["timing"]["ttft_ms"]]
+        r_sent = [
+            i["guard"]["timing"]["first_sentence_ms"]
+            for i in rt
+            if i["guard"]["timing"]["first_sentence_ms"]
+        ]
+        total = [
+            i["attempt_timing"]["first_sentence_ms"] + i["guard"]["timing"]["first_sentence_ms"]
+            for i in rt
+            if i["attempt_timing"]["first_sentence_ms"]
+            and i["guard"]["timing"]["first_sentence_ms"]
+        ]
+        L.append(
+            f"| {mid} | {_ms(summarize(hold) if hold else None)} "
+            f"| {_ms(summarize(r_ttft) if r_ttft else None)} "
+            f"| {_ms(summarize(r_sent) if r_sent else None)} "
+            f"| {_ms(summarize(total) if total else None)} |"
+        )
+        for p in e.get("passes", []):
+            for i in p["items"]:
+                if i.get("guard", {}).get("retried"):
+                    reply = " ".join(strip_think(i["guard"]["reply"] or "").split())[:160]
+                    retried_rows.append(
+                        f"| {mid} | {p['temperature']} | {p['seed']} | {i['id']} "
+                        f"| {i['guard']['verdict']} | {reply.replace('|', '/')} |"
+                    )
+    tool_rows = []
+    for mid, e in models.items():
+        g = _get(e, "tools", "guard_summary")
+        t = _get(e, "tools", "summary") or {}
+        if not g:
+            continue
+        tool_rows.append(
+            f"| {mid} | {_f(_get(t, 'needs_tool', 'correct_args'), '{:.0%}')} "
+            f"| {_f(_get(g, 'needs_tool', 'correct_args'), '{:.0%}')} "
+            f"| {_f(_get(t, 'no_tool', 'no_call'), '{:.0%}')} "
+            f"| {_f(_get(g, 'no_tool', 'no_call'), '{:.0%}')} | {g.get('retried')} |"
+        )
+    if tool_rows:
+        L += [
+            "",
+            "### Tools with the guard",
+            "",
+            "| Model | Right args: persona only | Right args: + guard | No call when none needed: persona only | + guard | Retried |",
+            "| --- | --- | --- | --- | --- | --- |",
+            *tool_rows,
+        ]
+    costs = [(mid, e["prompt_cost"]) for mid, e in models.items() if e.get("prompt_cost")]
+    if costs:
+        L += [
+            "",
+            "## System prompt cost on the voice path",
+            "",
+            "| Model | Prompt | System tokens | Voice prompt tokens (with tools) | First token, cached prefix | First token, cold |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
+        for mid, c in costs:
+            for name, v in c.items():
+                L.append(
+                    f"| {mid} | {name} | {v['system_tokens']} | {v['voice_prompt_tokens']} "
+                    f"| {_ms(v['ttft_cached_ms'])} | {_ms(v['ttft_cold_ms'])} |"
+                )
+    if retried_rows:
+        L += [
+            "",
+            "### Every retried turn (final output)",
+            "",
+            "| Model | Temp | Seed | Item | Final verdict | Final reply (start) |",
+            "| --- | --- | --- | --- | --- | --- |",
+            *retried_rows,
+        ]
+    return [*L, ""]
