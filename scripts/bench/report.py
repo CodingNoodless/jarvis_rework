@@ -570,7 +570,7 @@ def added_latency_section(models: dict[str, Any]) -> list[str]:
         "### Guard added latency (ms, O22)",
         "",
         "Per turn, against speaking at the first clause: opening check (first sentence or 20 "
-        "tokens); retried turns add the retry's opening, rejected retries the whole retry.",
+        "tokens); retried turns add the retry's opening (a rejected retry, too: its claim is judged on the opening).",
         "",
         "| Model | Turns | n | p50 | p95 | max |",
         "| --- | --- | --- | --- | --- | --- |",
