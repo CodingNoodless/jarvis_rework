@@ -171,4 +171,4 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 - **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
 - **Context:** [session 05](sessions/2026-11-29-05.md). Docs only: D31, D32, the O2 trade-off, and O11/O12 closed.
-- **CI:** see session 05.
+- **CI:** [run 46368537190](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46368537190) green on both OSes. Main after the O12 merge: [run 46368431141](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46368431141) green.
