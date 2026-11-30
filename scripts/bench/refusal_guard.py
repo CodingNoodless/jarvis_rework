@@ -183,7 +183,8 @@ def run_guarded_tools_eval(base_url: str, *, system: str) -> dict[str, Any]:
         raw.append(
             {"id": case["id"], "content": a["content"], "tool_calls": a["tool_calls"],
              "retried": g["retried"], "final_content": f["content"],
-             "final_tool_calls": f["tool_calls"]}
+             "final_tool_calls": f["tool_calls"],
+             "attempt_timing": {k: a[k] for k in _TIMING_KEYS}}
         )  # fmt: skip
     return {
         "summary": aggregate(plain),

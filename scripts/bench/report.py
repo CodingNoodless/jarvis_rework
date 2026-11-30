@@ -570,8 +570,8 @@ def guard_sections(results: dict[str, Any]) -> list[str]:
         "sentence, added to a retried turn (the prefill can be voiced from the phrase cache "
         "meanwhile).",
         "",
-        "| Model | Hold (all replies) | Retry: first token | Retry: first sentence | Retried turn: detection + retry first sentence |",
-        "| --- | --- | --- | --- | --- |",
+        "| Model | Hold: refusal-set replies | Hold: voice turns (tools eval) | Retry: first token | Retry: first sentence | Retried turn: detection + retry first sentence |",
+        "| --- | --- | --- | --- | --- | --- |",
     ]
     for mid, e in models.items():
         items = [i for p in e.get("passes", []) for i in p["items"] if "guard" in i]
@@ -595,8 +595,16 @@ def guard_sections(results: dict[str, Any]) -> list[str]:
             for i in rt
             if i["attempt_timing"]["window_ms"] and i["guard"]["timing"]["first_sentence_ms"]
         ]
+        voice = [
+            r["attempt_timing"]["window_ms"] - r["attempt_timing"]["first_clause_ms"]
+            for r in _get(e, "tools", "raw") or []
+            if r.get("attempt_timing")
+            and r["attempt_timing"]["window_ms"] is not None
+            and r["attempt_timing"]["first_clause_ms"] is not None
+        ]
         L.append(
             f"| {mid} | {_ms(summarize(hold) if hold else None)} "
+            f"| {_ms(summarize(voice) if voice else None)} "
             f"| {_ms(summarize(r_ttft) if r_ttft else None)} "
             f"| {_ms(summarize(r_sent) if r_sent else None)} "
             f"| {_ms(summarize(total) if total else None)} |"
