@@ -766,7 +766,7 @@ The biggest risk is scope: 123 features is years of work for one person, so each
 | Smart home | Nothing yet | Fresh Home Assistant setup in Phase 4 with a Zigbee USB stick and Matter-compatible lights and plugs |
 | Cloud models | Allowed as the cloud consultant | Budget caps and personal-data stripping as specified |
 | Household | Just you for now | Household profiles stay in Phase 4; others are added when needed |
-| Voice | A designed butler voice, not a clone of a real person | Can be swapped later for a voice you have the rights to |
+| Voice | A designed butler voice, not a clone of a real person | Can be swapped later for a voice you have the rights to. *Note 2026-11-29 (idea, not scheduled): train a custom Piper voice on Kokoro-generated speech, to get Kokoro's sound at Piper's speed (see D29).* |
 
 **First two weeks**
 
