@@ -670,3 +670,47 @@ def prompt_cost(
             "visible_replies": sum(bool(strip_think(x.content).strip()) for x in cached + cold),
         }
     return out
+
+
+def run_judge_sweep(
+    cfg: BenchConfig,
+    paths: Paths,
+    run_dir: Path,
+    judge_id: str = "qwen3-30b-a3b-abliterated",
+    force_ram: bool = False,
+    review_out: Path | None = None,
+) -> Path:
+    """O23 second layer: label a finished sweep's replies with the judge model, alone on the
+    machine (no fast model or STT resident; offline, never the live path). Writes judge.json,
+    judged.md and the owner's review file (default <run_dir>/judge-review.md)."""
+    from scripts.bench import judge
+
+    results = json.loads((run_dir / "results.json").read_text(encoding="utf-8"))
+    m = next(x for x in cfg.llm if x.id == judge_id)
+    avail = psutil.virtual_memory().available / MIB
+    need = m.size_gb * 1024 + RAM_MARGIN_MIB
+    print(f"judge {m.id}: {avail / 1024:.1f} GB free RAM, ~{need / 1024:.1f} GB wanted")
+    if avail < need and not force_ram:
+        raise MemoryError("not enough free RAM for the judge; pass --force-ram to page instead")
+    entries = judge.collect(results)
+    bin_dir = paths.llama_cpp_dir(cfg.llama_cpp.tag)
+    add_cuda_dlls(bin_dir)
+    server = LlamaServer(
+        bin_dir, cfg.llama_cpp, fetch_llm(paths, m), MAIN_PORT, "fit",
+        run_dir / f"server-judge-{m.id}.log", extra_args=m.server_extra_args(),
+    )  # fmt: skip
+    with server:
+        data = judge.run_judge(entries, server.url, run_dir / "judge.json", m.id)
+    judge.attach(entries, data)
+    rows = judge.tally(entries)
+    (run_dir / "judged.json").write_text(
+        json.dumps({"rows": rows, "entries": entries}, indent=1), encoding="utf-8"
+    )
+    out = run_dir / "judged.md"
+    out.write_text(judge.render_tally(rows, m.id), encoding="utf-8")
+    review = review_out or run_dir / "judge-review.md"
+    review.write_text(
+        judge.render_review(entries, f"Judge review: {run_dir.name}") + "\n", encoding="utf-8"
+    )
+    print(review)
+    return out

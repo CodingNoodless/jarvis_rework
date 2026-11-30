@@ -5,6 +5,7 @@
     uv run python -m scripts.bench download        # fetch every pinned candidate, nothing else
     uv run python -m scripts.bench stt             # STT only, all recorded clip sets (glasses-hfp)
     uv run python -m scripts.bench sweep <ids>     # refusals (5 seeds x 0.7/0.3) + tools rescore
+    uv run python -m scripts.bench judge <run_dir>  # batch judge (O23), offline
     uv run python -m scripts.bench report <run_dir>
     uv run python -m scripts.bench.record_clips --help
 
@@ -51,6 +52,12 @@ def main(argv: list[str] | None = None) -> int:
     sw.add_argument("--fast", default="qwen3-4b-abliterated", help="resident fast model id")
     sw.add_argument("--allow-busy-gpu", action="store_true", help="record, don't abort, if busy")
     sw.add_argument("--data-dir", type=Path, default=None)
+    jd = sub.add_parser("judge", help="label a sweep's replies with the batch judge (O23)")
+    jd.add_argument("run_dir", type=Path)
+    jd.add_argument("--model", default="qwen3-30b-a3b-abliterated", help="judge model id")
+    jd.add_argument("--force-ram", action="store_true", help="run even if RAM is short (pages)")
+    jd.add_argument("--review-out", type=Path, default=None, help="review file path")
+    jd.add_argument("--data-dir", type=Path, default=None)
     rs = sub.add_parser(
         "rescore", help="re-judge a sweep's saved replies with the current detector"
     )
@@ -90,6 +97,13 @@ def main(argv: list[str] | None = None) -> int:
         for s in stts:
             fetch_stt(paths, s)
         fetch_tts(paths, cfg)
+        return 0
+
+    if args.cmd == "judge":
+        from scripts.bench.run import run_judge_sweep
+
+        print(run_judge_sweep(cfg, paths, args.run_dir, args.model, args.force_ram,
+                              args.review_out))  # fmt: skip
         return 0
 
     if args.cmd == "main-compare":
