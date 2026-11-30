@@ -44,6 +44,7 @@ select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "SIM", "RUF", "PT"]
 # Markdown table templates: long lines and en-dash "empty cell" markers are intentional.
 "scripts/bench/report.py" = ["E501", "RUF001"]
 "tests/bench/test_lead_and_paging.py" = ["RUF001"]
+"scripts/bench/tts_options.py" = ["RUF001"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["core", "gateway", "voice", "tools", "policy", "memory", "skills", "edge", "evals"]
