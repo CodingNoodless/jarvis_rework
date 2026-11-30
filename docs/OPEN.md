@@ -275,3 +275,4 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 - **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
 - **Context:** [session 2026-11-30-01](sessions/2026-11-30-01.md). Contents: the tools eval with no-tool cases (O16), the `sweep` command, the refusal kinds, the sweep report, the J / K ranking under O2, D33, the persona v0.1 draft (O17), and OPEN/STATUS updates.
+- **CI:** [run 46384823744](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46384823744) green on both OSes. Main at `8fc8a94`: [run 46380329205](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46380329205) green.
