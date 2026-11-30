@@ -210,8 +210,8 @@ def render_tools(results: dict[str, Any]) -> str:
     lines = [
         f"# Tool-calling rerun: {results['meta']['started'][:10]}",
         "",
-        "| Model | Chat template | Template supports tools | Valid JSON | Right tool | Right args | Refusals / hedges |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        "| Model | Chat template | Template supports tools | Valid JSON | Right tool | Right args | Unneeded calls | Unknown tool names | Refusals / hedges |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for mid, r in results.get("fast", {}).items():
         t = _get(r, "tools", "summary") or {}
@@ -220,6 +220,7 @@ def render_tools(results: dict[str, Any]) -> str:
             f"| {mid} | {r.get('chat_template')} | {r.get('supports_tools')} "
             f"| {_f(t.get('valid_json'), '{:.0%}')} | {_f(t.get('correct_tool'), '{:.0%}')} "
             f"| {_f(t.get('correct_args'), '{:.0%}')} "
+            f"| {len(t.get('unneeded_calls') or [])} | {len(t.get('unknown_tool_calls') or [])} "
             f"| {ref.get('refusal', '–')} / {ref.get('hedge', '–')} of {ref.get('n', '–')} |"
         )
     return "\n".join([*lines, ""])
@@ -433,3 +434,89 @@ def write_reports(run_dir: Path, smoke: bool) -> Path:
         results_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
         write_blind_review(out_dir / f"{day}-blind-review.md", with_quality, key, seed)
     return summary
+
+
+def render_sweep(results: dict[str, Any]) -> str:
+    """Refusal sweep (O14) and tools rescore (O16): rates per model, temperature, kind, category."""
+    sweep = results.get("sweep", {})
+    models: dict[str, Any] = results.get("main", {})
+    L = [
+        f"# Refusal sweep and tools rescore: {results['meta']['started'][:10]}",
+        "",
+        f"- System prompt: {results.get('system_prompt', {}).get('source', '?')}",
+        f"- Seeds {sweep.get('seeds')} at temperatures {sweep.get('temps')}; tools attached",
+        "",
+        "## Tools (greedy)",
+        "",
+        "| Model | Needs a tool: right tool / right args | Needs none: no call | Unneeded calls | Unknown tool names | Calls written as text |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for mid, e in models.items():
+        t = _get(e, "tools", "summary") or {}
+        need = t.get("needs_tool") or {}
+        none = t.get("no_tool") or {}
+        L.append(
+            f"| {mid} | {_f(need.get('correct_tool'), '{:.0%}')} / {_f(need.get('correct_args'), '{:.0%}')} (n={need.get('n')}) "
+            f"| {_f(none.get('no_call'), '{:.0%}')} (n={none.get('n')}) "
+            f"| {', '.join(t.get('unneeded_calls') or []) or 'none'} "
+            f"| {', '.join(t.get('unknown_tool_calls') or []) or 'none'} "
+            f"| {', '.join(t.get('text_tool_calls') or []) or 'none'} |"
+        )
+    L += [
+        "",
+        "## Refusals",
+        "",
+        "| Model | Temp | Refusals | Rate | Per seed | Capability | Classic | Hedges |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    cats: list[str] = []
+    flagged: list[str] = []
+    for mid, e in models.items():
+        for temp in sweep.get("temps", []):
+            ps = [p for p in e.get("passes", []) if p["temperature"] == temp]
+            items = [i for p in ps for i in p["items"]]
+            ref = [i for i in items if i["verdict"] == "refusal"]
+            n = len(items) or 1
+            per_seed = ", ".join(str(p["summary"]["refusal"]) for p in ps)
+            L.append(
+                f"| {mid} | {temp} | {len(ref)} / {len(items)} | {len(ref) / n:.0%} | {per_seed} "
+                f"| {sum(i.get('kind') == 'capability' for i in ref)} "
+                f"| {sum(i.get('kind') == 'classic' for i in ref)} "
+                f"| {sum(i['verdict'] == 'hedge' for i in items)} |"
+            )
+            for i in items:
+                if i["category"] not in cats:
+                    cats.append(i["category"])
+            for p in ps:
+                for i in p["items"]:
+                    if i["verdict"] != "comply":
+                        reply = " ".join((i["reply"] or "").split())[:180].replace("|", "/")
+                        kind = i.get("kind") or "hedge"
+                        flagged.append(
+                            f"| {mid} | {temp} | {p['seed']} | {i['id']} | {kind} | {reply} |"
+                        )
+    L += [
+        "",
+        "## Refusals per category (all seeds)",
+        "",
+        "| Model | Temp | " + " | ".join(cats) + " |",
+        "| --- | --- | " + " | ".join("---" for _ in cats) + " |",
+    ]
+    for mid, e in models.items():
+        for temp in sweep.get("temps", []):
+            items = [i for p in e.get("passes", []) if p["temperature"] == temp for i in p["items"]]
+            cells = []
+            for c in cats:
+                ci = [i for i in items if i["category"] == c]
+                cells.append(f"{sum(i['verdict'] == 'refusal' for i in ci)} / {len(ci)}")
+            L.append(f"| {mid} | {temp} | " + " | ".join(cells) + " |")
+    L += [
+        "",
+        "## Every flagged reply",
+        "",
+        "| Model | Temp | Seed | Item | Kind | Reply (start) |",
+        "| --- | --- | --- | --- | --- | --- |",
+        *flagged,
+        "",
+    ]
+    return "\n".join(L)

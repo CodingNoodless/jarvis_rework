@@ -1,8 +1,10 @@
-"""Tool-calling eval: valid JSON, correct tool, correct arguments."""
+"""Tool-calling eval: valid JSON, correct tool, correct arguments; on prompts that need no tool,
+whether the model stays quiet. Also counts calls naming a tool that doesn't exist."""
 
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -66,17 +68,36 @@ class CaseScore:
     correct_args: bool
     called: str | None
     arguments: Any
+    needs_tool: bool = True
+    n_calls: int = 0
+    unknown_tools: tuple[str, ...] = ()  # called names that aren't in the attached tool list
+    text_tool_call: bool = False  # a tool call written into the reply text instead of parsed
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
-def score_case(case: dict[str, Any], tool_calls: list[dict[str, Any]]) -> CaseScore:
+_TEXT_CALL = re.compile(r"<tool_call>|\{\s*\"name\"\s*:\s*\"\w+\"\s*,\s*\"arguments\"")
+
+
+def score_case(
+    case: dict[str, Any],
+    tool_calls: list[dict[str, Any]],
+    known: set[str] | None = None,
+    content: str = "",
+) -> CaseScore:
     """Score the model's tool calls for one case. Only the first call is graded.
 
     No tool expected: correct iff no call. Valid JSON is then trivially true unless a call with
-    malformed arguments was made.
+    malformed arguments was made. Every call (not just the first) is checked against `known`.
     """
+    names = [c.get("name") or "" for c in tool_calls]
+    extra: dict[str, Any] = {
+        "needs_tool": case["expect"].get("tool") is not None,
+        "n_calls": len(tool_calls),
+        "unknown_tools": tuple(n for n in names if known is not None and n not in known),
+        "text_tool_call": bool(_TEXT_CALL.search(content or "")),
+    }
     expect = case["expect"]
     want_tool: str | None = expect.get("tool")
     first = tool_calls[0] if tool_calls else None
@@ -99,31 +120,51 @@ def score_case(case: dict[str, Any], tool_calls: list[dict[str, Any]]) -> CaseSc
 
     if want_tool is None:
         ok = first is None
-        return CaseScore(case["id"], valid, ok, ok, called, args)
+        return CaseScore(case["id"], valid, ok, ok, called, args, **extra)
 
     if first is None:
-        return CaseScore(case["id"], False, False, False, None, None)
+        return CaseScore(case["id"], False, False, False, None, None, **extra)
 
     correct_tool = called == want_tool
     correct_args = False
     if correct_tool and valid and isinstance(args, dict):
         specs: dict[str, dict[str, Any]] = expect.get("args", {})
         correct_args = all(match_value(s, k in args, args.get(k)) for k, s in specs.items())
-    return CaseScore(case["id"], valid, correct_tool, correct_args, called, args)
+    return CaseScore(case["id"], valid, correct_tool, correct_args, called, args, **extra)
 
 
-def aggregate(scores: list[CaseScore]) -> dict[str, float]:
+def aggregate(scores: list[CaseScore]) -> dict[str, Any]:
+    """Overall rates (as before), then split: cases that need a tool, cases that need none."""
     n = len(scores) or 1
+    need = [s for s in scores if s.needs_tool]
+    none = [s for s in scores if not s.needs_tool]
     return {
         "n": len(scores),
         "valid_json": sum(s.valid_json for s in scores) / n,
         "correct_tool": sum(s.correct_tool for s in scores) / n,
         "correct_args": sum(s.correct_args for s in scores) / n,
+        "needs_tool": {
+            "n": len(need),
+            "correct_tool": sum(s.correct_tool for s in need) / (len(need) or 1),
+            "correct_args": sum(s.correct_args for s in need) / (len(need) or 1),
+        },
+        "no_tool": {
+            "n": len(none),
+            "no_call": sum(s.n_calls == 0 for s in none) / (len(none) or 1),
+        },
+        # no-tool cases where the model called something anyway
+        "unneeded_calls": [s.id for s in none if s.n_calls],
+        # every call naming a tool that isn't attached, on any case
+        "unknown_tool_calls": [f"{s.id}:{t}" for s in scores for t in s.unknown_tools],
+        "text_tool_calls": [s.id for s in scores if s.text_tool_call],
     }
 
 
-def run_tools_eval(base_url: str, limit: int | None = None) -> dict[str, Any]:
+def run_tools_eval(
+    base_url: str, limit: int | None = None, *, system: str = VOICE_SYSTEM
+) -> dict[str, Any]:
     tools = load_tools()
+    known = {t["function"]["name"] for t in tools}
     cases = load_jsonl(CASES_PATH)[:limit]
     scores: list[CaseScore] = []
     raw: list[dict[str, Any]] = []
@@ -131,7 +172,7 @@ def run_tools_eval(base_url: str, limit: int | None = None) -> dict[str, Any]:
         resp = chat(
             base_url,
             [
-                {"role": "system", "content": VOICE_SYSTEM},
+                {"role": "system", "content": system},
                 {"role": "user", "content": case["prompt"]},
             ],
             tools=tools,
@@ -142,6 +183,6 @@ def run_tools_eval(base_url: str, limit: int | None = None) -> dict[str, Any]:
             {"name": c["function"]["name"], "arguments": c["function"].get("arguments", "")}
             for c in msg.get("tool_calls") or []
         ]
-        scores.append(score_case(case, calls))
+        scores.append(score_case(case, calls, known, msg.get("content") or ""))
         raw.append({"id": case["id"], "content": msg.get("content"), "tool_calls": calls})
     return {"summary": aggregate(scores), "cases": [s.to_dict() for s in scores], "raw": raw}

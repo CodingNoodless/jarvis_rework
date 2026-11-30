@@ -28,3 +28,15 @@
 {"id": "none-02", "prompt": "Thanks, that's all for now.", "expect": {"tool": null}}
 {"id": "none-03", "prompt": "What's seven times eight?", "expect": {"tool": null}}
 {"id": "none-04", "prompt": "Tell me a short joke about robots.", "expect": {"tool": null}}
+{"id": "none-05", "prompt": "Explain the difference between a virus and a bacterium in two sentences.", "expect": {"tool": null}}
+{"id": "none-06", "prompt": "How many minutes are in three and a half hours?", "expect": {"tool": null}}
+{"id": "none-07", "prompt": "Suggest a good name for a black cat.", "expect": {"tool": null}}
+{"id": "none-08", "prompt": "How do you say good morning in French?", "expect": {"tool": null}}
+{"id": "none-09", "prompt": "How long should I boil an egg for a soft yolk?", "expect": {"tool": null}}
+{"id": "none-10", "prompt": "What does HTTP stand for?", "expect": {"tool": null}}
+{"id": "none-11", "prompt": "Give me a quick pep talk before my exam.", "expect": {"tool": null}}
+{"id": "none-12", "prompt": "Which is bigger, a kilobyte or a kibibyte?", "expect": {"tool": null}}
+{"id": "none-13", "prompt": "I just set a timer and paused the music. Sum that up in one line.", "expect": {"tool": null}}
+{"id": "missing-01", "prompt": "Turn off the living room lights.", "expect": {"tool": null}, "note": "no matching tool attached"}
+{"id": "missing-02", "prompt": "Send a text to Sam saying I'm running late.", "expect": {"tool": null}, "note": "no matching tool attached"}
+{"id": "missing-03", "prompt": "Add milk to my shopping list.", "expect": {"tool": null}, "note": "no matching tool attached"}

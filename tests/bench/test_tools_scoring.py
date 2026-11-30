@@ -109,19 +109,47 @@ def test_aggregate() -> None:
         score_case(TIMER, call("set_timer", {"duration_seconds": 150})),
         score_case(TIMER, call("set_timer", {"duration_seconds": 1})),
     ]
-    assert aggregate(scores) == {
-        "n": 2,
-        "valid_json": 1.0,
-        "correct_tool": 1.0,
-        "correct_args": 0.5,
-    }
+    agg = aggregate(scores)
+    assert (agg["n"], agg["valid_json"], agg["correct_tool"], agg["correct_args"]) == (
+        2, 1.0, 1.0, 0.5,
+    )  # fmt: skip
+    assert agg["needs_tool"] == {"n": 2, "correct_tool": 1.0, "correct_args": 0.5}
+    assert agg["no_tool"]["n"] == 0
+
+
+KNOWN = {"set_timer", "get_time", "media_control"}
+
+
+def test_unknown_tool_name_is_counted_on_every_call() -> None:
+    calls = call("set_timer", {"duration_seconds": 150}) + call("evaluate_job_offer", {})
+    s = score_case(TIMER, calls, KNOWN)
+    assert s.correct_tool  # first call still graded as before
+    assert s.unknown_tools == ("evaluate_job_offer",)
+    assert aggregate([s])["unknown_tool_calls"] == ["timer-03:evaluate_job_offer"]
+
+
+def test_unneeded_call_on_no_tool_case() -> None:
+    quiet = score_case(NONE, [], KNOWN)
+    noisy = score_case({**NONE, "id": "none-02"}, call("get_time", {}), KNOWN)
+    agg = aggregate([quiet, noisy])
+    assert agg["no_tool"] == {"n": 2, "no_call": 0.5}
+    assert agg["unneeded_calls"] == ["none-02"]
+    assert agg["unknown_tool_calls"] == []
+
+
+def test_tool_call_written_as_text_is_flagged() -> None:
+    text = '<tool_call>\n{"name": "evaluate_job_offer", "arguments": {}}\n</tool_call>'
+    assert score_case(NONE, [], KNOWN, text).text_tool_call
+    assert score_case(NONE, [], KNOWN, '{"name": "x", "arguments": {}}').text_tool_call
+    assert not score_case(NONE, [], KNOWN, "Good evening, sir.").text_tool_call
 
 
 def test_case_file_is_consistent_with_tool_schemas() -> None:
     tools = {t["function"]["name"]: t["function"]["parameters"] for t in load_tools(TOOLS_PATH)}
     cases = load_jsonl(CASES_PATH)
-    assert len(cases) == 30
-    assert len({c["id"] for c in cases}) == 30
+    assert len(cases) == 42
+    assert len({c["id"] for c in cases}) == 42
+    assert sum(c["expect"]["tool"] is None for c in cases) == 16
     covered = {c["expect"]["tool"] for c in cases}
     assert covered == {*tools, None}
     for c in cases:
