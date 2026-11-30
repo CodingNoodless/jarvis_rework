@@ -11,7 +11,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O1 TTS choice
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit (listen and decide) · **Status:** open
+- **Opened:** 2026-11-29 · **Owner:** Rohit (listen and decide) · **Status:** approved → **D29** (2026-11-29)
 - **Context:**
   - [TTS options report](benchmarks/2026-11-29-tts-options.md) · [session 02](sessions/2026-11-29-02.md) · [session 03](sessions/2026-11-29-03.md)
   - D3 (TTS on CPU) · exit gate in [STATUS](STATUS.md#exit-gate)
@@ -25,18 +25,23 @@ Every pending proposal, question or owner task, from the moment it comes up.
 | Phrase cache (acknowledgments only) | 0.0005 ms lookup | 539 ms for acknowledgment turns only | n/a, not a fix on its own |
 
 - **Recommendation:** Piper on the CPU, plus the phrase cache. Kokoro stays behind the TTS interface for when the 24 GB GPU arrives.
-- **Waiting on:** Rohit listening to `D:\jarvis-data\bench\tts-options\samples\`, comparing `kokoro-reply.wav` with `piper-reply.wav`.
-- **Measured since** (session 03; "TTS under LLM load" section of the TTS report, on branch feat/tts-contention, O5):
+- **Resolution:** Rohit listened to the samples and approved Piper, logged as D29.
+  - Piper is acceptable; Kokoro sounds much better and is the preferred voice to bring back behind the TTS interface once GPU headroom allows.
+  - Which Piper voice: O10 (alan stays the default). The 4-thread cap: O11.
+- **Measured since** (session 03; "TTS under LLM load" section of the TTS report, merged with O5):
   - **Piper first chunk while qwen3-4b generates:** 75 / 85 ms (median / p90).
   - **Piper while the 30B generates** (paging, free RAM 0.2 GB): 91 / 103 ms. With the 30B capped at `--threads 4`: 80 / 93 ms, with no loss in the 30B's 24–25 t/s.
   - **Aborting main-model generation before speaking is worse:** p90 188 ms, max 691 ms.
   - **Kokoro GPU, 2-word lead, while qwen3-4b generates:** 317 / 361 ms on varied leads and 296 ms on repeated ones. It fails 150 ms. VRAM peak 5.29 GB without STT, about 5.70 GB with it.
-- **Sub-proposal (not logged):** cap the main model's llama-server at `--threads 4` while the voice stack is resident. The budget holds without it.
+- **Sub-proposal:** cap the main model's llama-server at `--threads 4`. Moved to O11.
 
 ## O2 64 GB RAM upgrade
 
 - **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
 - **Context:** [RAM plan](benchmarks/2026-11-29-ram-plan.md) · D27 (30B main) · D28 (interim: 30B on demand only)
+- **After any upgrade (agent):**
+  - Rerun the 30B without paging.
+  - Measure the fast model's first token and STT while the 30B generates (the gap noted in session 03).
 - **Measured:**
   - With a clean desktop, the 30B beside the voice stack pushed free RAM to 0.1 GB (paging).
   - With the normal desktop, it needs roughly 36 GB plus whatever paged out.
@@ -74,23 +79,24 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O5 Merge feat/tts-contention
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** done
 - **Context:**
   - Piper and Kokoro-GPU measurements under LLM load (session 03).
   - Adds `scripts/bench/tts_contention.py` and an `extra_args` option on `LlamaServer`. No new dependencies.
 - **Commits:** `0c4846a`, `6dde09b`, `4d17a48` (report section).
 - **CI:** [run 46364375631](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46364375631) green on both OSes.
-- **Waiting on:** Rohit's OK.
+- **Resolution:** approved in session 04. Fast-forwarded into main and pushed.
 
 ## O6 Merge docs/tracking
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** done
 - **Context:** this tracking system (session 03). Branched from feat/tts-diag, which is already merged, so it can merge into main any time.
 - **CI:** [run 46364617646](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46364617646) green on both OSes at `7c6a1c9`.
+- **Resolution:** approved in session 04. Merged into main (`466715a`) after O5 and pushed.
 
 ## O7 Does the D1 GPU-upgrade trigger apply when TTS misses 800 ms?
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** approved → **D30** (2026-11-29)
 - **Context:** D1 · [models report](benchmarks/2026-11-29-models.md) · [session 02](sessions/2026-11-29-02.md)
 - **Facts:**
   - D1 brings the 24 GB GPU forward "if fast model + STT miss 800 ms".
@@ -99,6 +105,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 - **Options:**
   - Moot if O1 approves Piper.
   - If Piper is rejected, Kokoro can't meet 800 ms on this hardware. Then decide whether that triggers D1.
+- **Resolution:** closed by Rohit. Piper meets 800 ms (D29), so D1's GPU trigger doesn't fire, and preferring Kokoro's sound doesn't trigger it either. Logged as D30.
 
 ## O8 Hermes 3 and Gemma 3 never called a tool
 
@@ -117,3 +124,20 @@ Every pending proposal, question or owner task, from the moment it comes up.
 - **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** done
 - **Context:** D24 (no Docker Desktop; "no WSL" includes its distro)
 - **Resolution:** checked in session 03. `Docker Desktop.exe` is gone, and `wsl -l -v` reports no installed distributions.
+
+## O10 Which Piper voice
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit (listen and pick) · **Status:** open
+- **Context:** D29 · [TTS options report](benchmarks/2026-11-29-tts-options.md#other-piper-voices-session-04) · [session 04](sessions/2026-11-29-04.md)
+- **Question:** keep en_GB-alan-medium (the default) or switch to another British male Piper voice? The latency and sample files are in the report section linked above.
+
+## O11 Cap the 30B's llama-server at --threads 4
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Context:** O1 · [TTS report, "TTS under LLM load"](benchmarks/2026-11-29-tts-options.md#tts-under-llm-load-session-03)
+- **Numbers:** Piper's first chunk while the 30B generates: 91 / 103 ms (median / p90) at default threads, 80 / 93 ms with `--threads 4`. The 30B ran at 24.2 vs 25.2 t/s, within noise while paging.
+- **Options:**
+  - Cap it at 4: a small margin gain for Piper.
+  - Leave the default: the budget holds either way.
+  - Re-measure after O2, since the 30B's speed without paging may react differently to the cap.
+
