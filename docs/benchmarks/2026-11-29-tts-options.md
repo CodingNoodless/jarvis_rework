@@ -111,3 +111,31 @@ Measured with `scripts/bench/tts_contention.py`. Raw files are in `D:\jarvis-dat
 - **The lead chunk doesn't rescue Kokoro.** The 114 ms idle figure becomes about 300 ms as soon as qwen3-4b is generating, because they share the GPU.
 - Generation also drops from about 86 to 74 t/s.
 - **Kokoro stays out of reach of 150 ms on this GPU,** whether whole-sentence or lead chunk.
+
+## Other Piper voices (session 04)
+
+Every en_GB voice at rhasspy/piper-voices @7d191292 was listed. Male candidates were tested, plus the only en_GB "high" voice, with the same test as alan-medium: 5 fixed texts × 10 and 12 varied new sentences. Run from an idle CPU via `tts_options piper --voice <key> [--speaker <name>]`. Each model was checked against its published sha256.
+
+| Voice (sample-file prefix) | Speaker | Sample rate | Short ack | **Varied new sentences** (median / p90) | ≤ 150 ms |
+| --- | --- | --- | --- | --- | --- |
+| `piper` = en_GB-alan-medium (**default, D29**) | – | 22.05 kHz | 49 | **75 / 84** | yes |
+| `piper-alan-low` | – | 16 kHz | 38 | 52 / 58 | yes |
+| `piper-northern_english_male-medium` | – | 22.05 kHz | 42 | 57 / 69 | yes |
+| `piper-semaine-medium-spike` | spike | 22.05 kHz | 49 | 64 / 73 | yes |
+| `piper-semaine-medium-obadiah` | obadiah | 22.05 kHz | 46 | 76 / 86 | yes |
+| `piper-vctk-medium-p226` | p226 | 22.05 kHz | 42 | 63 / 70 | yes |
+| `piper-vctk-medium-p232` | p232 | 22.05 kHz | 38 | 53 / 62 | yes |
+| `piper-vctk-medium-p258` | p258 | 22.05 kHz | 40 | 58 / 64 | yes |
+| `piper-cori-high` (female; the only en_GB "high" voice) | – | 22.05 kHz | 217 | **302 / 336** | **no** |
+
+- **Every medium and low voice clears 150 ms with room to spare** (52–76 ms). They all use the same architecture size, so the differences are noise-level.
+- **The "high" tier is about 4× slower** (302 ms) and fails the budget.
+- **These numbers are idle.** Under qwen3-4b generation, alan-medium was +7 ms (session 03), and the others should behave similarly.
+- **Speakers:**
+  - semaine's speakers are prudence, spike, obadiah and poppy. spike and obadiah are the male ones; the corpus voices are acted characters.
+  - The VCTK speakers p226, p232 and p258 were chosen as southern-English males from VCTK's speaker metadata as I recall it. The metadata file couldn't be fetched to confirm (three mirrors returned 404), so check by ear.
+- **Not tested:**
+  - aru-medium: 12 speakers with no gender metadata in the voice config.
+  - alba, jenny_dioco and southern_english_female: female voices.
+
+Samples are in `D:\jarvis-data\bench\tts-options\samples\`, as `<prefix>-reply.wav` (two-sentence reply) and `<prefix>-ack.wav` ("Right away, sir."), for example `piper-vctk-medium-p232-reply.wav`. Compare them with `piper-reply.wav` (alan-medium) and `kokoro-reply.wav`.
