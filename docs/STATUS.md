@@ -18,17 +18,22 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
     - Fast model D25, STT D26, main model D27 (by blind ranking).
     - Interim RAM rule D28.
   - **Missing, so not ticked:**
-    1. The 30B's speeds were measured only while paging on 32 GB. Clean numbers wait on the 64 GB decision ([O2](OPEN.md#o2-64-gb-ram-upgrade)).
-    2. The daily-use RAM plan is interim (D28), not final.
+    1. The 30B's speeds were measured only while paging on 32 GB. The upgrade is on hold (D35), so clean numbers wait until the Phase 3 re-evaluation.
+    2. The daily-use RAM plan is settled (D35, replacing the interim D28).
     3. llama-server runs only inside the benchmark harness so far. There is no Core-managed model-server service yet; that arrives with the voice loop.
 - [ ] Voice loop: mic → VAD → streaming STT → router → LLM → streaming TTS → speaker.
   - STT is picked (D26).
-  - TTS is picked: Piper on the CPU plus a phrase cache (D29). Which Piper voice is [O10](OPEN.md#o10-which-piper-voice); alan stays the default.
+  - TTS is picked: Piper on the CPU plus a phrase cache (D29). Voice: en_GB-northern_english_male-medium, the default behind the TTS interface (D34, `JARVIS_TTS_VOICE`).
 - [ ] Custom "Jarvis" wake word (openWakeWord; ONNX on Windows, D20).
 - [ ] Barge-in: speaking interrupts TTS within 200 ms.
 - [ ] 8-second follow-up window (no wake word needed).
 - [ ] `persona/persona.md` v0.1. Draft written, awaiting Rohit's review ([O17](OPEN.md#o17-review-personapersonamd-v01)).
 - [ ] Router: fast model / main model / cloud consultant.
+  - Plan (D35, on 32 GB):
+    - Conversation and tool calls → fast model qwen3-4b (D25).
+    - Background and deliberate work → the 30B (D27), loaded on demand. It never goes on the live voice path.
+    - Before loading the 30B, check free RAM (model + 2 GB, about 20.6 GB). If short, route the task to the cloud consultant instead.
+    - Re-evaluate at the Phase 3 boundary.
 - [ ] Tool dispatcher with audit log. The LLM never executes tools directly (the full policy engine lands in Phase 3).
   - Design note: the dispatcher rejects any call naming a tool that isn't registered and executes nothing for it (D33).
 - [ ] Starter tools: time, weather, web search, open app, timers/alarms/reminders, media control.

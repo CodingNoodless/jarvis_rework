@@ -37,7 +37,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O2 64 GB RAM upgrade
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** approved (hold, stay on 32 GB) → **D35** (2026-11-30)
 - **Context:** [RAM plan](benchmarks/2026-11-29-ram-plan.md) · D27 (30B main) · D28 (interim: 30B on demand only)
 - **Trade-off on record (session 05):**
   - **No-upgrade fallback: hermes3-llama3.1-8b.**
@@ -156,7 +156,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O10 Which Piper voice
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit (listen and pick) · **Status:** open
+- **Opened:** 2026-11-29 · **Owner:** Rohit (listen and pick) · **Status:** approved → **D34** (2026-11-30): en_GB-northern_english_male-medium
 - **Context:** D29 · [TTS options report](benchmarks/2026-11-29-tts-options.md#other-piper-voices-session-04) · [session 04](sessions/2026-11-29-04.md)
 - **Question:** keep en_GB-alan-medium (the default) or switch to another British male Piper voice? The latency and sample files are in the report section linked above.
 
@@ -256,7 +256,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O17 Review persona/persona.md v0.1
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** approved → **D36** (2026-11-30), with the Hard rules and Character sections added
 - **Context:** O14 step b · PLAN "Personality, voice & UX" (persona rules) · `persona/persona.md` (commit `7030d86`)
 - **What it is:**
   - The draft system prompt, about 300 words. It covers how JARVIS speaks, how it answers (the PLAN's rules: never refuses, lectures or adds disclaimers; one practical concern at most; admits malfunction), and how it uses tools.
@@ -273,6 +273,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O18 Merge feat/o14-sweep
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** done
 - **Context:** [session 2026-11-30-01](sessions/2026-11-30-01.md). Contents: the tools eval with no-tool cases (O16), the `sweep` command, the refusal kinds, the sweep report, the J / K ranking under O2, D33, the persona v0.1 draft (O17), and OPEN/STATUS updates.
 - **CI:** [run 46384823744](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46384823744) green on both OSes. Main at `8fc8a94`: [run 46380329205](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46380329205) green.
+- **Resolution:** approved in session 2026-11-30-02. Fast-forwarded into main at `b41536e` and pushed.

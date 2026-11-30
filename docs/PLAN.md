@@ -436,7 +436,7 @@ The core is Python services on one GPU workstation, talking over a message bus, 
 
 | Layer | Primary pick | Alternatives | Why |
 | --- | --- | --- | --- |
-| Main LLM ("brain") | Uncensored (abliterated or steerable) open-weight model that fits your VRAM (30–70B class, 4-bit quantized), served by vLLM or llama.cpp | Ollama for simplicity; cloud model as opt-in escalation | Tool calling + long context, fully local |
+| Main LLM ("brain") | Uncensored (abliterated or steerable) open-weight model that fits your VRAM (30–70B class, 4-bit quantized), served by vLLM or llama.cpp | Ollama for simplicity; cloud model as opt-in escalation | Tool calling + long context, fully local. *Note 2026-11-30 (D35): on 32 GB the main model loads on demand for background and deliberate work only; the router checks free RAM first and sends the task to the cloud consultant if it won't fit. Conversation and tool calls run on the fast model. Re-evaluate at the Phase 3 boundary.* |
 | Fast LLM (router, small talk) | 3–8B model, always loaded | — | Sub-300 ms first token for quick replies |
 | Wake word | openWakeWord, custom "Jarvis" model | Porcupine | Free, trainable, runs on a Pi |
 | Voice activity | Silero VAD | WebRTC VAD | Accurate end-of-speech detection |
