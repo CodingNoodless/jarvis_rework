@@ -60,9 +60,14 @@ class LlamaServer:
         port: int,
         placement: Placement,
         log_path: Path,
+        extra_args: tuple[str, ...] = (),
     ) -> None:
         self.url = f"http://127.0.0.1:{port}"
-        self.args = [str(_exe(bin_dir, "llama-server")), *server_args(cfg, model, port, placement)]
+        self.args = [
+            str(_exe(bin_dir, "llama-server")),
+            *server_args(cfg, model, port, placement),
+            *extra_args,
+        ]
         self.log_path = log_path
         self.proc: subprocess.Popen[bytes] | None = None
         self.load_s: float | None = None
