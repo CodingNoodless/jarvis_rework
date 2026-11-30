@@ -109,15 +109,19 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O8 Hermes 3 and Gemma 3 never called a tool
 
-- **Opened:** 2026-11-29 · **Owner:** agent (question for Rohit: investigate or drop) · **Status:** open
-- **Context:** [models report](benchmarks/2026-11-29-models.md)
+- **Opened:** 2026-11-29 · **Owner:** agent (Rohit: investigate) · **Status:** done
+- **Context:** [models report](benchmarks/2026-11-29-models.md) · [tools rerun](benchmarks/2026-11-29-tools-rerun.md) · [session 04](sessions/2026-11-29-04.md)
 - **What happened:**
-  - hermes3-llama3.2-3b, gemma3-4b-abliterated and hermes3-llama3.1-8b scored 13% (only the 4 no-tool cases). They answered tool requests in plain text, inventing times.
-  - That may be how llama.cpp's `--jinja` handles their chat templates rather than the models themselves.
-  - Neither pick depends on it: D25 won on tool accuracy, and D27 on ranking plus the speed rule.
-- **Options:**
-  - Re-test with a corrected or explicit chat template (about 15 min of runtime).
-  - Drop it, since those models weren't picked.
+  - hermes3-llama3.2-3b, gemma3-4b-abliterated and hermes3-llama3.1-8b scored 13% (only the 4 no-tool cases) and answered tool requests in plain text.
+  - *Correction:* this note first said neither pick depended on it. D25 does: it chose qwen3-4b on tool accuracy over these two fast candidates.
+- **Finding:**
+  - Their GGUFs embed templates with no tool support (`supports_tools: false` in `/props`), so the 13% measured the template.
+  - Rerun with a correct template: Hermes 3 uses llama.cpp's upstream tool-use template; Gemma 3, which has no native format, uses an engineered Gemma + Hermes-style template.
+  - Right args: **gemma3-4b 73%**, **hermes3-3b 13%** (it sees the tools and names them but still answers in text), **hermes3-8b 100%**. The qwen3-4b control held at 90%.
+- **Resolution:**
+  - Neither fast alternative beats qwen3-4b's 90%, so **D25 stands**.
+  - D27 is unchanged, because the blind ranking comes first.
+  - The harness now sets `chat_template` per model in `models.toml`, so future runs use the right templates.
 
 ## O9 Uninstall Docker Desktop
 
