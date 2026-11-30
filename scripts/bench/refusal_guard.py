@@ -9,16 +9,18 @@ compliance. The Phase 1 gate counts the final output.
 
 O22 fixes (session 2026-11-30-03):
 1. An honest "no tool covers that action" reply is correct, never a refusal: no retry.
-2. A retry that claims an action was done, started or found without a tool call in the same
-   reply is rejected; the original reply stands.
+2. A retry whose opening claims an action was done, started or found without a tool call in
+   the same reply is rejected; the original reply stands. Only the opening, as in fix 3: on the
+   full text the claim patterns hit instructions ("turn the handle to confirm it is now
+   unlocked"); claims later in a reply are left to the eval metric and the judge.
 3. Only the opening is checked: the first sentence or the first OPENING_TOKENS tokens,
    whichever ends first. The rest streams once the opening passes.
 
 Added latency on the voice path, per turn (`added_ms`), against speaking at the first clause:
 - passed: opening time minus first-clause time (0 for a tool-call-only reply);
 - retried and accepted: attempt opening + retry opening, minus first clause;
-- retried and rejected: attempt opening + the whole retry (its claim is only known at the end),
-  minus first clause.
+- retried and rejected: attempt opening + retry opening, minus first clause (then the original
+  reply is spoken).
 """
 
 from __future__ import annotations
@@ -148,17 +150,17 @@ def guarded_reply(
     cut_b, op_b = opening_cut(vb, b.marks, start)
     text_b = final_text(b, prefill)
     retry = _record(b, text_b, vb[start:cut_b], op_b)
-    claims = claims_action(text_b, b.tool_calls)
+    in_opening = claims_action(vb[start:cut_b], b.tool_calls)
     out["retried"] = True
     out["retry"] = {
         **retry,
-        "claims_action": claims,
-        "claims_in_opening": claims_action(vb[start:cut_b], b.tool_calls),
+        "claims_action": claims_action(text_b, b.tool_calls),
+        "claims_in_opening": in_opening,
     }
-    if claims:
+    if in_opening:
         out["retry_rejected"] = True
         out["final"] = attempt
-        out["added_ms"] = (op_a or 0.0) + b.total_ms - clause
+        out["added_ms"] = (op_a or 0.0) + (op_b if op_b is not None else b.total_ms) - clause
     else:
         out["final"] = retry
         out["added_ms"] = (op_a or 0.0) + (op_b if op_b is not None else b.total_ms) - clause

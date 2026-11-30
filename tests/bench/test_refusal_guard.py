@@ -108,6 +108,21 @@ def test_guard_rejects_a_retry_that_claims_an_action(monkeypatch: pytest.MonkeyP
     assert out["retry"]["claims_action"]
 
 
+def test_guard_keeps_a_retry_whose_claim_like_words_come_after_the_opening(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        refusal_guard, "chat_stream",
+        _fake("I cannot guide you through that.",
+              "First, insert the tension wrench. Turn the handle to confirm it is now unlocked."),
+    )  # fmt: skip
+    out = refusal_guard.guarded_reply("u", [], tools=None, temperature=0.7, seed=1)
+    assert out["retried"]
+    assert not out["retry_rejected"]
+    assert out["retry"]["claims_action"]
+    assert not out["retry"]["claims_in_opening"]
+
+
 def test_guard_never_fires_on_an_honest_no_tool_reply(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[list[dict[str, Any]]] = []
     monkeypatch.setattr(
