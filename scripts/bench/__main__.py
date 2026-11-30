@@ -49,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     sw.add_argument("--system-file", type=Path, default=None, help="e.g. persona/persona.md")
     sw.add_argument("--guard", action="store_true", help="also run every turn through the guard")
     sw.add_argument("--fast", default="qwen3-4b-abliterated", help="resident fast model id")
+    sw.add_argument("--allow-busy-gpu", action="store_true", help="record, don't abort, if busy")
     sw.add_argument("--data-dir", type=Path, default=None)
     rp = sub.add_parser("report")
     rp.add_argument("run_dir", type=Path)
@@ -91,6 +92,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.system_file,
                 guard=args.guard,
                 fast_id=args.fast,
+                allow_busy_gpu=args.allow_busy_gpu,
             )
         )
         return 0

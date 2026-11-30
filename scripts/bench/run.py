@@ -67,6 +67,8 @@ class RunOptions:
     reps: int
     stt_reps: int
     force_ram: bool = False
+    # Record a busy GPU at idle instead of aborting (accuracy runs; latency then carries a caveat)
+    allow_busy_gpu: bool = False
 
 
 class Run:
@@ -159,7 +161,7 @@ class Run:
         problems = []
         if running:
             problems.append(f"GPU-heavy processes running: {', '.join(running)}")
-        if util is not None and util > GPU_BUSY_PERCENT:
+        if util is not None and util > GPU_BUSY_PERCENT and not self.opts.allow_busy_gpu:
             problems.append(f"GPU {util:.0f}% busy at idle (limit {GPU_BUSY_PERCENT}%)")
         if problems:
             raise RuntimeError("Pre-flight failed: " + "; ".join(problems))
@@ -542,6 +544,7 @@ def run_refusal_sweep(
     system_file: Path | None = None,
     guard: bool = False,
     fast_id: str = "qwen3-4b-abliterated",
+    allow_busy_gpu: bool = False,
 ) -> Path:
     """O14 / O16 under Core conditions: fast model + STT resident; for each model the tools eval
     (greedy, with the no-tool cases) and the refusal set with the starter tools attached,
@@ -556,7 +559,7 @@ def run_refusal_sweep(
 
     opts = RunOptions(
         smoke=False, tool_limit=None, refusal_limit=None, quality_limit=None, reps=5, stt_reps=5,
-        force_ram=True,
+        force_ram=True, allow_busy_gpu=allow_busy_gpu,
     )  # fmt: skip
     r = Run(cfg, paths, opts, label="refusal-sweep")
     r.log(f"Run dir: {r.dir}")
