@@ -23,7 +23,7 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
     3. llama-server runs only inside the benchmark harness so far. There is no Core-managed model-server service yet; that arrives with the voice loop.
 - [ ] Voice loop: mic → VAD → streaming STT → router → LLM → streaming TTS → speaker.
   - STT is picked (D26).
-  - The TTS choice is open ([O1](OPEN.md#o1-tts-choice)).
+  - TTS is picked: Piper on the CPU plus a phrase cache (D29). Which Piper voice is [O10](OPEN.md#o10-which-piper-voice); alan stays the default.
 - [ ] Custom "Jarvis" wake word (openWakeWord; ONNX on Windows, D20).
 - [ ] Barge-in: speaking interrupts TTS within 200 ms.
 - [ ] 8-second follow-up window (no wake word needed).
@@ -48,7 +48,8 @@ Where it stands, from estimates (no voice loop exists yet):
 - **800 ms with Kokoro on the CPU: not met.**
   - qwen3-4b + small.en comes to about 958 ms, and about 1280 ms when the first sentence is newly generated.
   - Kokoro's first chunk is the reason: 426–741 ms against a 150 ms budget.
-- **800 ms with Piper on the CPU: met on paper.**
+- **800 ms with Piper on the CPU (D29): met on paper.**
   - About 614 ms for turns whose first audio is generated text.
-  - This depends on [O1](OPEN.md#o1-tts-choice) and the contention measurements recorded there.
+  - Piper's first chunk is 75 / 85 ms while qwen3-4b generates and 91 / 103 ms while the 30B generates.
+  - D1's GPU trigger does not fire (D30).
 - **Refusals:** D25 and D27 both scored 0/20 on the starter refusal set.
