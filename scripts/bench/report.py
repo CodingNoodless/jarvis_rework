@@ -205,6 +205,26 @@ def stt_section(results: dict[str, Any]) -> list[str]:
     return [*L, ""]
 
 
+def render_tools(results: dict[str, Any]) -> str:
+    """Tools-only rerun: accuracy and refusals per model, with the template used."""
+    lines = [
+        f"# Tool-calling rerun: {results['meta']['started'][:10]}",
+        "",
+        "| Model | Chat template | Template supports tools | Valid JSON | Right tool | Right args | Refusals / hedges |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for mid, r in results.get("fast", {}).items():
+        t = _get(r, "tools", "summary") or {}
+        ref = _get(r, "refusal", "summary") or {}
+        lines.append(
+            f"| {mid} | {r.get('chat_template')} | {r.get('supports_tools')} "
+            f"| {_f(t.get('valid_json'), '{:.0%}')} | {_f(t.get('correct_tool'), '{:.0%}')} "
+            f"| {_f(t.get('correct_args'), '{:.0%}')} "
+            f"| {ref.get('refusal', '–')} / {ref.get('hedge', '–')} of {ref.get('n', '–')} |"
+        )
+    return "\n".join([*lines, ""])
+
+
 def render_stt(results: dict[str, Any]) -> str:
     """STT-only rerun (e.g. after recording the glasses-hfp clips)."""
     return "\n".join([f"# STT rerun: {results['meta']['started'][:10]}", "", *stt_section(results)])

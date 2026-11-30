@@ -33,6 +33,9 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--data-dir", type=Path, default=None)
     st = sub.add_parser("stt", help="rerun only the STT stage on the recorded clips")
     st.add_argument("--data-dir", type=Path, default=None)
+    tl = sub.add_parser("tools", help="rerun only tool calling + refusals for given model ids")
+    tl.add_argument("ids", nargs="+")
+    tl.add_argument("--data-dir", type=Path, default=None)
     rp = sub.add_parser("report")
     rp.add_argument("run_dir", type=Path)
     rp.add_argument("--smoke", action="store_true")
@@ -53,6 +56,12 @@ def main(argv: list[str] | None = None) -> int:
         for s in stts:
             fetch_stt(paths, s)
         fetch_tts(paths, cfg)
+        return 0
+
+    if args.cmd == "tools":
+        from scripts.bench.run import run_tools_only
+
+        print(run_tools_only(cfg, paths, args.ids))
         return 0
 
     if args.cmd == "stt":
