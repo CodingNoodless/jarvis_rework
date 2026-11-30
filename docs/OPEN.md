@@ -86,6 +86,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 - **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
 - **Context:** this tracking system (session 03). Branched from feat/tts-diag, which is already merged, so it can merge into main any time.
+- **CI:** [run 46364617646](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46364617646) green on both OSes at `7c6a1c9`.
 
 ## O7 Does the D1 GPU-upgrade trigger apply when TTS misses 800 ms?
 
