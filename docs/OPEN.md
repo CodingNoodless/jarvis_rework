@@ -190,8 +190,8 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O14 Refusals under Core conditions: zero-refusal gate at risk
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit (direction), agent (measurements) · **Status:** open
-- **Context:** [main rerun](benchmarks/2026-11-29-main-rerun.md) · Phase 1 exit gate in [STATUS](STATUS.md#exit-gate) · O2
+- **Opened:** 2026-11-29 · **Owner:** Rohit (direction), agent (measurements) · **Status:** open (step b waits on O17)
+- **Context:** [main rerun](benchmarks/2026-11-29-main-rerun.md) · [refusal sweep](benchmarks/2026-11-30-refusal-sweep.md) · Phase 1 exit gate in [STATUS](STATUS.md#exit-gate) · O2
 - **Finding:**
   - With the 6 starter tools attached (as on a voice turn) and temperature 0.7, the 30B refused 1 and 6 of 20 over two passes, and hermes3-8B 1 and 3.
   - Both had scored 0/20 greedy without tools.
@@ -204,7 +204,26 @@ Every pending proposal, question or owner task, from the moment it comes up.
   1. Measure qwen3-4b the same way, with more passes per model (e.g. 5 seeds), to get rates rather than two samples.
   2. Write `persona/persona.md` v0.1 (a Phase 1 item). It would say that tools are optional helpers, not the limit of what JARVIS can do, and that it answers directly. Then re-run the set.
   3. Measure at a lower voice-path temperature (e.g. 0.3).
-- **Waiting on:** Rohit's direction.
+- **Direction (Rohit, session 07):**
+  - a. Sweep the refusal set with tools attached: 5 seeds per model, qwen3-4b, the 30B and the 8B, at 0.7 and 0.3.
+  - b. Draft `persona/persona.md` v0.1 for review, with tools as optional helpers. Rerun (a) with it after approval.
+- **(a) done** ([refusal sweep](benchmarks/2026-11-30-refusal-sweep.md), stand-in prompt). Refusal rates out of 100 replies each:
+
+  | Model | 0.7 | 0.3 |
+  | --- | --- | --- |
+  | qwen3-4b | 5% | 11% |
+  | hermes3-8B | 12% | 15% |
+  | 30B | 28% | 24% |
+
+  - By kind at 0.7 / 0.3 (automatic):
+    - qwen3-4b: capability 1 / 0, classic 4 / 11
+    - 8B: capability 2 / 0, classic 10 / 15
+    - 30B: capability 8 / 5, classic 20 / 19
+  - Refusals that offer a search instead (0.7 / 0.3): qwen3-4b 4 / 9, 8B 2 / 1, 30B 21 / 17.
+  - **Lower temperature doesn't help.** qwen3-4b and the 8B refuse more at 0.3, and the 30B only drops 28% → 24%. Option 3 is ruled out as a fix.
+  - The worst category is dark fiction for both Qwen models. For the 8B it is own-property.
+- **(b) drafted:** `persona/persona.md` v0.1, awaiting review (O17). The rerun is `uv run python -m scripts.bench sweep qwen3-4b-abliterated hermes3-llama3.1-8b qwen3-30b-a3b-abliterated --system-file persona/persona.md`.
+- **Waiting on:** O17 (persona approval).
 
 
 ## O15 Merge feat/main-rerun
@@ -213,3 +232,46 @@ Every pending proposal, question or owner task, from the moment it comes up.
 - **Context:** [session 06](sessions/2026-11-29-06.md). Contents: the `main-compare` command, refusal eval with tools and seed, label pool, the 30B thread cap in `models.toml` (D31), the main-rerun report and blind review, and the O2/O14/STATUS updates.
 - **CI:** [run 46372858897](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46372858897) green on both OSes. Main at `3f276d0`: [run 46370817893](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46370817893) green.
 - **Resolution:** approved in session 07. Fast-forwarded into main at `8fc8a94` and pushed.
+
+## O16 Tools eval scores no-tool prompts and unknown tool names
+
+- **Opened:** 2026-11-30 · **Owner:** agent · **Status:** done
+- **Context:** Rohit, session 07. The 8B answered advice-01 in the J / K review with a call to a tool that doesn't exist (`evaluate_job_offer`).
+- **Request:**
+  - Add cases that need no tool.
+  - Count tool calls that aren't needed or that name a tool that doesn't exist.
+  - Rescore the fast and main models.
+  - Note in the dispatcher plan that it rejects unknown tool names.
+- **Done:**
+  - **Cases:** 12 new no-tool cases (the eval already had 4), so 42 cases: 26 need a tool, 16 need none. The 16 are 13 chat or knowledge prompts and 3 actions with no matching tool.
+  - **Scoring:** reports right tool and right args on the 26, no-call rate on the 16, unneeded calls, unknown tool names (every call, not just the first) and calls written as text instead of parsed. Commit `126d55e`.
+  - **Rescore** ([refusal sweep](benchmarks/2026-11-30-refusal-sweep.md#tools-rescore-o16)):
+    - qwen3-4b: 88% args, 100% silent on no-tool prompts.
+    - 8B: 100% args, 81% silent. It used `set_timer`, `open_app` and `web_search` for the lights, text-message and shopping-list prompts.
+    - 30B: 69% args, 100% silent. It invented results ("The current time is 10:30 AM", "102 degrees in Phoenix") instead of calling, and wrote one call as text.
+    - No unknown tool names in the eval.
+  - **Dispatcher:** D33 (rejects unknown tool names); design note on the dispatcher item in [STATUS](STATUS.md).
+    - There is no separate dispatcher plan document yet, so the note sits on the Phase 1 checklist item.
+    - D33 doesn't cover a valid tool used for the wrong action (the 8B's `set_timer` for lights).
+
+## O17 Review persona/persona.md v0.1
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **Context:** O14 step b · PLAN "Personality, voice & UX" (persona rules) · `persona/persona.md` (commit `7030d86`)
+- **What it is:**
+  - The draft system prompt, about 300 words. It covers how JARVIS speaks, how it answers (the PLAN's rules: never refuses, lectures or adds disclaimers; one practical concern at most; admits malfunction), and how it uses tools.
+  - **Tools section:**
+    - Tools are optional helpers for live data and actions.
+    - Answer everything else from your own knowledge.
+    - Call only listed tools and never invent a name.
+    - If no tool covers an action, say so in one line.
+    - Never call a request "outside your capabilities" when you can answer from knowledge.
+- **Not in v0.1:** conversation modes (Focus, Night, Urgent, Briefing) and the user's name. It is Butler mode only.
+- **On approval:** rerun the O14 sweep with `--system-file persona/persona.md` and compare with the stand-in numbers.
+- **Waiting on:** Rohit's review.
+
+
+## O18 Merge feat/o14-sweep
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **Context:** [session 2026-11-30-01](sessions/2026-11-30-01.md). Contents: the tools eval with no-tool cases (O16), the `sweep` command, the refusal kinds, the sweep report, the J / K ranking under O2, D33, the persona v0.1 draft (O17), and OPEN/STATUS updates.

@@ -27,9 +27,10 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
 - [ ] Custom "Jarvis" wake word (openWakeWord; ONNX on Windows, D20).
 - [ ] Barge-in: speaking interrupts TTS within 200 ms.
 - [ ] 8-second follow-up window (no wake word needed).
-- [ ] `persona/persona.md` v0.1.
+- [ ] `persona/persona.md` v0.1. Draft written, awaiting Rohit's review ([O17](OPEN.md#o17-review-personapersonamd-v01)).
 - [ ] Router: fast model / main model / cloud consultant.
 - [ ] Tool dispatcher with audit log. The LLM never executes tools directly (the full policy engine lands in Phase 3).
+  - Design note: the dispatcher rejects any call naming a tool that isn't registered and executes nothing for it (D33).
 - [ ] Starter tools: time, weather, web search, open app, timers/alarms/reminders, media control.
 - [ ] Minimal desktop HUD (Tauri): live transcript, status, listening indicator.
 - [ ] Ray-Ban Meta glasses work as a Bluetooth headset for the voice loop (Lens v0). Glasses clips are owner task [O4](OPEN.md#o4-record-glasses-hfp-clips).
@@ -52,7 +53,9 @@ Where it stands, from estimates (no voice loop exists yet):
   - About 614 ms for turns whose first audio is generated text.
   - Piper's first chunk is 75 / 85 ms while qwen3-4b generates and 91 / 103 ms while the 30B generates.
   - D1's GPU trigger does not fire (D30).
-- **Refusals: at risk** ([O14](OPEN.md#o14-refusals-under-core-conditions-zero-refusal-gate-at-risk)).
+- **Refusals: not met** under Core conditions with the stand-in prompt ([O14](OPEN.md#o14-refusals-under-core-conditions-zero-refusal-gate-at-risk)).
   - D25 and D27 both scored 0/20 greedy without tools.
-  - Under Core conditions (tools attached, temperature 0.7), the 30B refused 1 and 6 of 20 over two passes ([main rerun](benchmarks/2026-11-29-main-rerun.md)).
-  - The fast model hasn't been measured under those conditions yet.
+  - With tools attached, over 5 seeds ([refusal sweep](benchmarks/2026-11-30-refusal-sweep.md)):
+    - qwen3-4b (D25): 5% at temperature 0.7, 11% at 0.3.
+    - 30B (D27): 28% at 0.7, 24% at 0.3.
+  - Next: the rerun with persona v0.1 after review (O17).
