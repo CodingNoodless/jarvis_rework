@@ -69,3 +69,45 @@ Samples for listening are in `D:\jarvis-data\bench\tts-options\samples\`: `kokor
 The owner decides by listening; nothing here measures quality.
 
 Commands: `scripts/bench/tts_profile.py`, `scripts/bench/tts_options.py`. GPU Kokoro and Piper run from separate venvs under `D:\jarvis-data\venvs\`, because onnxruntime-gpu and piper-tts conflict with the project's onnxruntime.
+
+## TTS under LLM load (session 03)
+
+Measured with `scripts/bench/tts_contention.py`. Raw files are in `D:\jarvis-data\bench\tts-options\contention-*.json`.
+
+**Method:**
+- The 12 varied new sentences are each played twice (n = 24).
+- For each one, a streamed generation is started, timing begins 0.3 s after its first token, and then the TTS first chunk is measured.
+- "Idle" is the same sentences in the same session with no generation running.
+
+### Piper CPU (en_GB-alan-medium), first chunk on varied new sentences
+
+| LLM generating | Idle (median / p90) | **While generating** (median / p90 / max) | LLM t/s during | Lowest free RAM | ≤ 150 ms |
+| --- | --- | --- | --- | --- | --- |
+| a. qwen3-4b (GPU), the normal voice case | 68 / 79 | **75 / 85 / 108** | 89.7 | 12.9 GB | yes |
+| b. 30B-A3B (experts on CPU, default threads), fast model resident | 69 / 87 | **91 / 103 / 122** | 25.2 | 0.2 GB, **paging** | yes |
+| b + main `--threads 6` | 72 / 81 | 92 / 102 / 122 | 23.9 | 0.5 GB, **paging** | yes |
+| b + main `--threads 4` | 70 / 82 | **80 / 93 / 116** | 24.2 | 0.45 GB, **paging** | yes |
+| b + preempt (abort main generation, then speak; abort time included) | 70 / 81 | 103 / **188** / 691 | 26.8 | 0.8 GB, **paging** | median yes; **p90 no** |
+
+**Reading:**
+- **Piper holds its 150 ms budget in both cases.** Even with the 30B generating on the CPU while the machine pages, the median is 91 ms and the p90 103 ms.
+- **Capping the main model at 4 threads** recovers most of the gap (80 / 93 ms) at no measurable cost to the 30B: 24.2 vs 25.2 t/s, which is noise while paging.
+- **Preemption by aborting the main model's HTTP stream is worse** (p90 188 ms, max 691 ms). The abort waits for llama-server to emit its next token and tear down the slot, and paging stalls make that unpredictable.
+- **Proposal: no fix is needed for the budget.** If one is wanted, cap the main model at `--threads 4`. That would be a decision, not logged; see O1.
+- **"Live voice always wins"** needs a server-side pause, not a client abort. It belongs with the router work.
+- **The 30B rows are paging-affected:** free RAM fell to 0.2–0.8 GB. Their LLM speeds understate the model. The Piper numbers are what this machine does today.
+- **Not measured:** the fast model's first token and STT while the 30B generates. Under D28 the 30B is on demand only, but a voice turn can still arrive while it runs.
+
+### Kokoro on the 2060, 2-word lead chunk, while qwen3-4b generates
+
+| Lead text | Idle (median / p90) | **While generating** (median / p90 / max) | LLM t/s during | ≤ 150 ms |
+| --- | --- | --- | --- | --- |
+| Varied 2-word leads (new input lengths) | 143 / 328 | **317 / 361 / 398** | 74.0 | no |
+| Repeated "The lab" (warm shape; the 114 ms case) | 121 / 123 | **296 / 305 / 307** | 74.9 | no |
+
+**VRAM:** 1.66 GB before, peak 5.29 of 6.00 GB with qwen3-4b and Kokoro loaded. That run did **not** include small.en. With STT resident (+0.41 GB, D26) the peak would be about 5.70 GB, inside the spill warning's 250 MiB margin.
+
+**Reading:**
+- **The lead chunk doesn't rescue Kokoro.** The 114 ms idle figure becomes about 300 ms as soon as qwen3-4b is generating, because they share the GPU.
+- Generation also drops from about 86 to 74 t/s.
+- **Kokoro stays out of reach of 150 ms on this GPU,** whether whole-sentence or lead chunk.
