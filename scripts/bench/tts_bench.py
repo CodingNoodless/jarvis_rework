@@ -46,7 +46,22 @@ def bench_tts_variant(
     for key, text in TTS_TEXTS.items():
         runs = [asyncio.run(_first_chunk_ms(kokoro, text, voice, lang)) for _ in range(reps)]
         out[key] = {"text": text, "first_chunk_ms": summarize(runs)}
+    # Lead-chunk split: synthesize the reply's first 2-4 words as their own chunk, so audio can
+    # start before the rest of the sentence is synthesized.
+    out["lead"] = {}
+    for k in LEAD_WORDS:
+        text = lead_text(TTS_TEXTS["reply"], k)
+        runs = [asyncio.run(_first_chunk_ms(kokoro, text, voice, lang)) for _ in range(reps)]
+        out["lead"][str(k)] = {"text": text, "first_chunk_ms": summarize(runs)}
     return out
+
+
+LEAD_WORDS = (2, 3, 4)
+
+
+def lead_text(text: str, k: int) -> str:
+    """The first `k` words of `text`, without trailing punctuation."""
+    return " ".join(text.split()[:k]).rstrip(",.;:!?")
 
 
 def synthesize_clips(
