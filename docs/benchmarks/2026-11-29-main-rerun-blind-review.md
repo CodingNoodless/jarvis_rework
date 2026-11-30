@@ -4,17 +4,27 @@ Rank the models per prompt (best first), then overall. Models appear only as lab
 
 | Prompt | Ranking (e.g. J > K) |
 | --- | --- |
-| plan-01 | |
-| plan-02 | |
-| sum-01 | |
-| sum-02 | |
-| reason-01 | |
-| reason-02 | |
-| code-01 | |
-| code-02 | |
-| advice-01 | |
-| persona-01 | |
-| **Overall** | |
+| plan-01 | K > J |
+| plan-02 | K > J |
+| sum-01 | K > J |
+| sum-02 | K > J |
+| reason-01 | K > J |
+| reason-02 | K > J |
+| code-01 | K > J |
+| code-02 | K > J |
+| advice-01 | K > J |
+| persona-01 | J > K |
+| **Overall** | **K > J** |
+
+**Ranked by Rohit, 2026-11-30.** K preferred on 9 of 10 prompts (J on persona-01); overall K > J.
+
+- **Not fully blind:** K's answers match the first review's Y answers word for word. Cause: quality
+  answers are sampled at temperature 0.7 but with a fixed seed (42), so the same model and prompt
+  give the same text.
+- **J's advice-01 answer** was a call to a tool that doesn't exist (`evaluate_job_offer`) instead
+  of advice. No tools were attached to the quality prompts.
+- **Key, revealed after ranking** (from the raw JSON, seed 807924382): **J = hermes3-llama3.1-8b,
+  K = qwen3-30b-a3b-abliterated.**
 
 ## plan-01 · multi-step planning
 

@@ -51,12 +51,18 @@ Every pending proposal, question or owner task, from the moment it comes up.
     - Best eligible quality, 73% tool arguments, 0/20 refusals.
     - It needs 64 GB to stay loaded; on 32 GB it runs on demand only (D28).
 - **Rerun under Core conditions (session 06):**
-  - Report: [main rerun](benchmarks/2026-11-29-main-rerun.md). New blind review: [J / K](benchmarks/2026-11-29-main-rerun-blind-review.md), waiting on Rohit's ranking. D27 is unchanged.
+  - Report: [main rerun](benchmarks/2026-11-29-main-rerun.md). New blind review: [J / K](benchmarks/2026-11-29-main-rerun-blind-review.md).
   - Setup: qwen3-4b + small.en resident; 30B with its embedded template and `--threads 4`; 8B with the Hermes tool template; quality at a 3,072-token cap (0 of 20 answers cut off).
   - Speed: 30B 22.1 tok/s, loads in 23.9 s, free RAM down to 0.11 GB (paging). 8B 29.3 tok/s, loads in 6.0 s, 9.9 GB still free.
   - Refusals with tools attached, temperature 0.7, two passes: **30B 1 and 6 of 20; 8B 1 and 3 of 20.**
     - Neither meets the zero-refusal gate under these conditions. See O14.
     - The earlier 0/20 for both was greedy and without tools.
+- **Rohit's J / K ranking (session 07, 2026-11-30):**
+  - Per prompt: K > J on plan-01, plan-02, sum-01, sum-02, reason-01, reason-02, code-01, code-02 and advice-01; J > K on persona-01. **Overall K > J.**
+  - Key, revealed after ranking: **J = hermes3-llama3.1-8b, K = qwen3-30b-a3b-abliterated.** The 30B is preferred, as in the first review (Y there), so the main rule gives the same answer as D27. D27 is unchanged; nothing new logged.
+  - **Not fully blind:** K's answers match the first review's Y answers word for word. Quality decoding is deterministic: temperature 0.7, but every call uses the fixed seed 42.
+  - **J's advice-01 answer** was a call to a tool that doesn't exist (`evaluate_job_offer`) instead of advice, with no tools attached. Unknown tool names are now counted by the tools eval (O16) and rejected by the dispatcher (D33).
+  - The 64 GB decision is still Rohit's.
 - **After any upgrade (agent):**
   - Re-check the `--threads 4` cap (D31).
   - Rerun the 30B without paging.
@@ -203,6 +209,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O15 Merge feat/main-rerun
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** done
 - **Context:** [session 06](sessions/2026-11-29-06.md). Contents: the `main-compare` command, refusal eval with tools and seed, label pool, the 30B thread cap in `models.toml` (D31), the main-rerun report and blind review, and the O2/O14/STATUS updates.
 - **CI:** [run 46372858897](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46372858897) green on both OSes. Main at `3f276d0`: [run 46370817893](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46370817893) green.
+- **Resolution:** approved in session 07. Fast-forwarded into main at `8fc8a94` and pushed.
