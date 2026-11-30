@@ -16,6 +16,7 @@ import psutil
 from scripts.bench import report
 from scripts.bench.audio import Clip, load_manifest
 from scripts.bench.config import (
+    DOCS_BENCH_DIR,
     REPO_ROOT,
     BenchConfig,
     LLMCandidate,
@@ -234,7 +235,7 @@ class Run:
             port,
             placement,
             self.dir / f"server-{m.id}-{port}.log",
-            extra_args=m.template_args(),
+            extra_args=m.server_extra_args(),
         )
 
     def _llm_evals(self, m: LLMCandidate, server: LlamaServer, quality: bool) -> dict[str, Any]:
@@ -449,3 +450,84 @@ def run_tools_only(cfg: BenchConfig, paths: Paths, ids: list[str]) -> Path:
     out = r.dir / "tools.md"
     out.write_text(report.render_tools(r.results), encoding="utf-8")
     return out
+
+
+REVIEW_LABELS = ["J", "K", "L", "M"]  # distinct from the first review's X / Y / Z
+
+
+def run_main_compare(
+    cfg: BenchConfig, paths: Paths, ids: list[str], refusal_passes: int = 2
+) -> Path:
+    """Main candidates under the Core's real conditions: fast model + STT resident, each model's
+    own template and thread cap, quality at 3,072 tokens, the refusal set `refusal_passes` times
+    with the starter tools attached (temperature 0.7, a different seed per pass). Writes a fresh
+    blind review (new labels, new shuffle); the label key goes only into results.json."""
+    import random
+
+    from scripts.bench.quality_eval import assign_labels, write_blind_review
+
+    opts = RunOptions(
+        smoke=False, tool_limit=None, refusal_limit=None, quality_limit=None, reps=5, stt_reps=5,
+        force_ram=True,
+    )  # fmt: skip
+    r = Run(cfg, paths, opts, label="main-compare")
+    r.log(f"Run dir: {r.dir}")
+    r.preflight()
+    r.baseline()
+    fast = next(m for m in cfg.llm if m.id == "qwen3-4b-abliterated")  # D25
+    stt = next(s for s in cfg.stt if s.id == "small.en")  # D26
+    tools = load_tools()
+    r.results["residents"] = {"fast": fast.id, "stt": stt.id}
+    with r._server(fast, FAST_PORT, "gpu"):  # pyright: ignore[reportPrivateUsage]
+        whisper = load_whisper(fetch_stt(paths, stt), stt.compute_type)
+        try:
+            for mid in ids:
+                m = next(x for x in cfg.llm if x.id == mid)
+                r.log(f"{m.id}: flags {m.server_extra_args() or '(none)'}")
+                entry: dict[str, Any] = {
+                    "id": m.id,
+                    "chat_template": m.chat_template or "embedded",
+                    "server_extra_args": list(m.server_extra_args()),
+                    "ram_check": r.check_ram(m.size_gb, m.id),
+                }
+                with MemorySampler(vram_baseline_mib=r.results["baseline"]["vram_used_mib"]) as s:
+                    s.watch("harness", os.getpid())
+                    with r._server(m, MAIN_PORT, "fit") as server:  # pyright: ignore[reportPrivateUsage]
+                        s.watch("llama-server", server.pid)
+                        entry["load_s"] = server.load_s
+                        r.log(f"  {m.id}: quality (3,072-token cap)")
+                        entry["quality"] = run_quality_eval(server.url)
+                        entry["refusal_passes"] = []
+                        for p in range(refusal_passes):
+                            r.log(f"  {m.id}: refusal pass {p + 1} (tools attached)")
+                            entry["refusal_passes"].append(
+                                run_refusal_eval(
+                                    server.url, tools=tools, temperature=0.7, seed=p + 1
+                                )
+                            )
+                entry["memory"] = s.stats.to_dict()
+                total = psutil.virtual_memory().total / MIB
+                entry["paging_affected"] = bool(
+                    entry["ram_check"]["short"]
+                    or s.stats.ram_peak_used_mib > PAGING_RAM_FRACTION * total
+                )
+                tps = [a["gen_tps"] for a in entry["quality"]["answers"] if a.get("gen_tps")]
+                entry["quality_gen_tps"] = summarize(tps) if tps else None
+                entry["cut_off"] = [
+                    a["id"]
+                    for a in entry["quality"]["answers"]
+                    if a.get("finish_reason") == "length"
+                ]
+                r.results["main"][m.id] = entry
+                r.save()
+        finally:
+            del whisper
+    seed = random.SystemRandom().randrange(1 << 30)
+    key = assign_labels(ids, seed, labels=REVIEW_LABELS)
+    r.results["quality_key"] = {"seed": seed, "key": key}
+    r.results["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    r.save()
+    day = r.results["meta"]["started"][:10]
+    review = DOCS_BENCH_DIR / f"{day}-main-rerun-blind-review.md"
+    write_blind_review(review, {m: r.results["main"][m]["quality"] for m in ids}, key, seed)
+    return review

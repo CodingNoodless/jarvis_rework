@@ -48,6 +48,8 @@ repo = "mradermacher/Qwen3-30B-A3B-abliterated-GGUF"
 file = "Qwen3-30B-A3B-abliterated.Q4_K_M.gguf"
 revision = "5eed9fdfc8dd2a614fa0f344befbb68d9e049978"
 size_gb = 18.56
+# D31: capped at 4 threads while the voice stack is resident
+threads = 4
 
 [[llm]]
 id = "qwen3-14b-abliterated"

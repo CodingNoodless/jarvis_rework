@@ -36,6 +36,11 @@ def main(argv: list[str] | None = None) -> int:
     tl = sub.add_parser("tools", help="rerun only tool calling + refusals for given model ids")
     tl.add_argument("ids", nargs="+")
     tl.add_argument("--data-dir", type=Path, default=None)
+    mc = sub.add_parser(
+        "main-compare", help="main candidates under Core conditions + new blind review"
+    )
+    mc.add_argument("ids", nargs="+")
+    mc.add_argument("--data-dir", type=Path, default=None)
     rp = sub.add_parser("report")
     rp.add_argument("run_dir", type=Path)
     rp.add_argument("--smoke", action="store_true")
@@ -56,6 +61,12 @@ def main(argv: list[str] | None = None) -> int:
         for s in stts:
             fetch_stt(paths, s)
         fetch_tts(paths, cfg)
+        return 0
+
+    if args.cmd == "main-compare":
+        from scripts.bench.run import run_main_compare
+
+        print(run_main_compare(cfg, paths, args.ids))
         return 0
 
     if args.cmd == "tools":

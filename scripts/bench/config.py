@@ -44,11 +44,18 @@ class LLMCandidate(BaseModel):
     # Jinja file in scripts/bench/templates/ replacing the GGUF's embedded chat template
     # (some GGUFs ship templates that drop the tools list).
     chat_template: str | None = None
+    # llama-server --threads (D31 caps the 30B at 4 while the voice stack is resident).
+    threads: int | None = None
 
     def template_args(self) -> tuple[str, ...]:
         if self.chat_template is None:
             return ()
         return ("--chat-template-file", str(TEMPLATES_DIR / self.chat_template))
+
+    def server_extra_args(self) -> tuple[str, ...]:
+        """Flags the Core would start this model with: template override and thread cap."""
+        threads = ("--threads", str(self.threads)) if self.threads else ()
+        return (*self.template_args(), *threads)
 
 
 class STTCandidate(BaseModel):
