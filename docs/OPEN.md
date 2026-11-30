@@ -277,3 +277,17 @@ Every pending proposal, question or owner task, from the moment it comes up.
 - **Context:** [session 2026-11-30-01](sessions/2026-11-30-01.md). Contents: the tools eval with no-tool cases (O16), the `sweep` command, the refusal kinds, the sweep report, the J / K ranking under O2, D33, the persona v0.1 draft (O17), and OPEN/STATUS updates.
 - **CI:** [run 46384823744](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46384823744) green on both OSes. Main at `8fc8a94`: [run 46380329205](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46380329205) green.
 - **Resolution:** approved in session 2026-11-30-02. Fast-forwarded into main at `b41536e` and pushed.
+
+## O19 RX 9060 XT 16 GB: compatibility and AMD switch plan
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit (card, PSU label, display choice), agent (measurements after install) · **Status:** open
+- **Plan:** [AMD switch plan](plans/2026-11-30-amd-switch.md). It covers compatibility, the components that move to Vulkan, the STT engine change (whisper.cpp), and the benchmarks to re-run for the single-card and two-card setups.
+- **Facts:**
+  - **Board:** MSI MPG B550 GAMING EDGE WIFI (MS-7C91).
+  - **x16-length slots:** two. PCI_E1 is PCIe 4.0 x16 from the CPU. PCI_E3 is PCIe 3.0 x4 at most, through the chipset, and shares lanes with M2_2 and PCI_E2.
+  - **Both M.2 slots hold NVMe drives,** so PCI_E3's width in this exact combination isn't documented. It has to be checked after install.
+  - **Power:** the 2060 drew 104.9 W under benchmark load (limit 160 W). The RX 9060 XT is 160 W TBP with one 8-pin connector.
+- **Waiting on:**
+  - Rohit: the PSU label, buying and installing the card, and which card drives the display.
+  - After install: the measurements in the plan, then decisions.
+

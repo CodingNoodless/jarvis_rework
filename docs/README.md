@@ -11,6 +11,7 @@ The repo is the only place anything is logged. The Obsidian vault at `D:\jarvis_
 | [BACKLOG.md](BACKLOG.md) | Out-of-scope ideas, one line each. Not implemented. |
 | [sessions/](sessions/) | One note per work session (`YYYY-MM-DD-NN.md`): goal, changes, evidence, decisions, open items, problems, next. |
 | [benchmarks/](benchmarks/) | Dated benchmark and diagnostic reports (raw JSON stays in `D:\jarvis-data\bench`). |
+| [plans/](plans/) | Dated plans for changes that wait on something (hardware, approval). Proposals only; decisions go to DECISIONS.md. |
 
 ## Rules
 
