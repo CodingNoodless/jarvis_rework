@@ -145,3 +145,10 @@ Every pending proposal, question or owner task, from the moment it comes up.
   - Leave the default: the budget holds either way.
   - Re-measure after O2, since the 30B's speed without paging may react differently to the cap.
 
+
+## O12 Merge feat/voices-o8
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Context:** [session 04](sessions/2026-11-29-04.md)
+- **Contents:** D29 and D30, the Piper voice bench and report, the chat-template override and `tools` command, the tools rerun report, STATUS, README and the plan note.
+- **CI:** [run 46367103321](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46367103321) green on both OSes at `97042a3`. The session-note commit follows.
