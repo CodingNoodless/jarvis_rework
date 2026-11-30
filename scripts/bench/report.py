@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -167,6 +168,19 @@ def _f(x: Any, fmt: str = "{:.0f}") -> str:
     return "–" if x is None else fmt.format(x)
 
 
+def placement_summary(fit: str | None) -> str:
+    """Compact form of llama-fit-params output: long per-block -ot overrides become a range."""
+    if not fit:
+        return "–"
+    if "-ot" not in fit:
+        return fit
+    head = fit.split("-ot")[0].strip()
+    blocks = sorted({int(b) for b in re.findall(r"blk\\+\.(\d+)\\+\.", fit)})
+    if not blocks:
+        return head + " + tensor overrides"
+    return f"{head}; FFN/expert weights of blocks {blocks[0]}–{blocks[-1]} on CPU"
+
+
 def _yn(x: bool | None) -> str:
     return "–" if x is None else ("yes" if x else "NO")
 
@@ -296,7 +310,7 @@ def render(results: dict[str, Any], smoke: bool) -> str:
             t = r.get("ttft", {})
             ref = _get(r, "refusal", "summary") or {}
             L.append(
-                f"| {mid} | `{r.get('fit_params') or '–'}` "
+                f"| {mid} | `{placement_summary(r.get('fit_params'))}` "
                 f"| {_f(_get(lb, 'pp512', 'avg_ts'))} | {_f(_get(lb, 'tg128', 'avg_ts'), '{:.1f}')} "
                 f"| {_f(_get(r, 'server_gen_tps', 'median'), '{:.1f}')} "
                 f"| {_f(_get(t, 'short', 'ttft_ms', 'median'))} ms | {_f(_get(t, 'long', 'ttft_ms', 'median'))} ms "

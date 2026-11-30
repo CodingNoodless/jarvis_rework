@@ -15,11 +15,16 @@ def _results() -> dict[str, Any]:
             "host": "h",
             "gpu": "g",
             "ram_total_gb": 32,
-            "llama_cpp": {"tag": "b1", "ctx": 8192, "cache_type_k": "q8_0",
-                          "cache_type_v": "q8_0", "flash_attn": "on"},
+            "llama_cpp": {
+                "tag": "b1",
+                "ctx": 8192,
+                "cache_type_k": "q8_0",
+                "cache_type_v": "q8_0",
+                "flash_attn": "on",
+            },
             "git_commit": "abc",
             "data_dir": "D:\\d",
-        },  # fmt: skip
+        },
         "fast": {},
         "tts": [
             {
@@ -78,3 +83,12 @@ def test_render_marks_paging_and_lead_only_fit() -> None:
     md = render(_results(), smoke=False)
     assert "**paging-affected**" in md
     assert "fit(s) only with the lead-chunk split" in md
+
+
+def test_placement_summary_compacts_expert_overrides() -> None:
+    from scripts.bench.report import placement_summary
+
+    fit = r'-c 8192 -ngl 49 -ot "blk\.9\.ffn_(gate|up).*=CPU,blk\.10\.ffn_(up)_(ch|)exps=CPU"'
+    assert placement_summary(fit) == "-c 8192 -ngl 49; FFN/expert weights of blocks 9–10 on CPU"
+    assert placement_summary("-c 8192 -ngl 19") == "-c 8192 -ngl 19"
+    assert placement_summary(None) == "–"
