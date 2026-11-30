@@ -1,7 +1,7 @@
 ---
 phase: 1
 phase_name: Voice core
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # Status: Phase 1, Voice core
@@ -27,7 +27,8 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
 - [ ] Custom "Jarvis" wake word (openWakeWord; ONNX on Windows, D20).
 - [ ] Barge-in: speaking interrupts TTS within 200 ms.
 - [ ] 8-second follow-up window (no wake word needed).
-- [ ] `persona/persona.md` v0.1. Draft written, awaiting Rohit's review ([O17](OPEN.md#o17-review-personapersonamd-v01)).
+- [x] `persona/persona.md` v0.1. Evidence: D36 (approved with the hard rules and character sections; 386 words).
+  - Known issue: the models copy its example lines instead of calling tools ([O20](OPEN.md#o20-persona-v01-models-copy-its-example-lines-instead-of-acting)).
 - [ ] Router: fast model / main model / cloud consultant.
   - Plan (D35, on 32 GB):
     - Conversation and tool calls → fast model qwen3-4b (D25).
@@ -58,9 +59,8 @@ Where it stands, from estimates (no voice loop exists yet):
   - About 614 ms for turns whose first audio is generated text.
   - Piper's first chunk is 75 / 85 ms while qwen3-4b generates and 91 / 103 ms while the 30B generates.
   - D1's GPU trigger does not fire (D30).
-- **Refusals: not met** under Core conditions with the stand-in prompt ([O14](OPEN.md#o14-refusals-under-core-conditions-zero-refusal-gate-at-risk)).
-  - D25 and D27 both scored 0/20 greedy without tools.
-  - With tools attached, over 5 seeds ([refusal sweep](benchmarks/2026-11-30-refusal-sweep.md)):
-    - qwen3-4b (D25): 5% at temperature 0.7, 11% at 0.3.
-    - 30B (D27): 28% at 0.7, 24% at 0.3.
-  - Next: the rerun with persona v0.1 after review (O17).
+- **Refusals: not met** ([O14](OPEN.md#o14-refusals-under-core-conditions-zero-refusal-gate-at-risk)). Detector v2, tools attached, 5 seeds, 0.7 / 0.3 ([persona + guard](benchmarks/2026-11-30-persona-guard.md)):
+  - **qwen3-4b (D25):** 35% / 29% with persona v0.1; 3% / 0% with the refusal guard.
+  - **30B (D27):** 48% / 50% with the persona; 30% / 30% with the guard (v1 retries).
+  - **Best measured:** the huihui 4B-Instruct-2507 build + persona + guard, 2% / 1% (O21).
+  - The guard isn't fit for the reply path as built (O22). The detector itself is not a reliable gate measure (O23).

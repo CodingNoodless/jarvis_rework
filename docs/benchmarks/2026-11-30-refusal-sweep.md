@@ -2,6 +2,18 @@
 
 For O14 (zero-refusal gate) and O16 (tools eval with no-tool cases). No decision is changed here.
 
+> **Correction (session 2026-11-30-02).** The refusal counts below use detector v1, which missed most self-limiting openers ("I cannot draft…", "I am not equipped to…") and undercounted several-fold. Re-scored with detector v2 (raw replies unchanged, `sweep-detector-v2.md` in the run dir):
+>
+> | Model | 0.7 | 0.3 |
+> | --- | --- | --- |
+> | qwen3-4b | 40% (v1: 5%) | 48% (v1: 11%) |
+> | hermes3-8B | 14% (v1: 12%) | 21% (v1: 15%) |
+> | 30B | 60% (v1: 28%) | 56% (v1: 24%) |
+>
+> - About 1/4 of v2-only flags answer after the opener.
+> - Tool scores are unaffected.
+> - See [persona + guard](2026-11-30-persona-guard.md).
+
 - **Command:** `uv run python -m scripts.bench sweep qwen3-4b-abliterated hermes3-llama3.1-8b qwen3-30b-a3b-abliterated`, commit `8a54521`
 - **Raw JSON:** `D:\jarvis-data\bench\20261130-001931-refusal-sweep\results.json`, 00:19 to 00:45.
 - **Conditions (what the Core would run):**

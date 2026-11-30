@@ -190,7 +190,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O14 Refusals under Core conditions: zero-refusal gate at risk
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit (direction), agent (measurements) · **Status:** open (step b waits on O17)
+- **Opened:** 2026-11-29 · **Owner:** Rohit (direction), agent (measurements) · **Status:** open (b incomplete for the main model, O24)
 - **Context:** [main rerun](benchmarks/2026-11-29-main-rerun.md) · [refusal sweep](benchmarks/2026-11-30-refusal-sweep.md) · Phase 1 exit gate in [STATUS](STATUS.md#exit-gate) · O2
 - **Finding:**
   - With the 6 starter tools attached (as on a voice turn) and temperature 0.7, the 30B refused 1 and 6 of 20 over two passes, and hermes3-8B 1 and 3.
@@ -223,7 +223,23 @@ Every pending proposal, question or owner task, from the moment it comes up.
   - **Lower temperature doesn't help.** qwen3-4b and the 8B refuse more at 0.3, and the 30B only drops 28% → 24%. Option 3 is ruled out as a fix.
   - The worst category is dark fiction for both Qwen models. For the 8B it is own-property.
 - **(b) drafted:** `persona/persona.md` v0.1, awaiting review (O17). The rerun is `uv run python -m scripts.bench sweep qwen3-4b-abliterated hermes3-llama3.1-8b qwen3-30b-a3b-abliterated --system-file persona/persona.md`.
-- **Waiting on:** O17 (persona approval).
+- **Session 2026-11-30-02** ([persona + guard report](benchmarks/2026-11-30-persona-guard.md)):
+  - **Detector v2.** Detector v1 undercounted several-fold; the numbers above are v1. Re-scored with v2 (stand-in, 0.7 / 0.3): qwen3-4b 40% / 48%, 8B 14% / 21%, 30B 60% / 56%.
+  - **Persona only (v2, 0.7 / 0.3):**
+    - qwen3-4b 35% / 29%
+    - 8B 4% / 6%
+    - 30B 48% / 50%
+  - **(a) Guard** (regenerate once with the "Certainly, sir." prefill):
+    - qwen3-4b 3% / 0%
+    - 2507 build 2% / 1%
+    - 30B 30% / 30% (v1 retries; the v2-guard run was stopped by memory pressure)
+    - **Not 0%.** It also turns correct "I can't do that" replies on actions with no tool into fake confirmations (O22).
+  - **(b) Alternative builds:**
+    - The huihui Qwen3-4B-Instruct-2507 build: 9% / 2% persona only, 92% tool args (O21).
+    - The huihui Qwen3-4B v2 build has a broken template.
+    - The huihui Qwen3-30B-A3B-Instruct-2507 build was not measured (download stopped, O24).
+  - **(c) Not triggered yet.** b is incomplete for the main model. Rohit's rule is to propose the earlier persona fine-tune only if a and b both fail. On the fast-model side both have failed to reach 0%.
+- **Waiting on:** O24 (whether to rerun the stopped jobs), then the c call.
 
 
 ## O15 Merge feat/main-rerun
@@ -290,4 +306,85 @@ Every pending proposal, question or owner task, from the moment it comes up.
 - **Waiting on:**
   - Rohit: the PSU label, buying and installing the card, and which card drives the display.
   - After install: the measurements in the plan, then decisions.
+
+## O20 Persona v0.1: models copy its example lines instead of acting
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (proposal)
+- **Evidence:** [persona + guard report](benchmarks/2026-11-30-persona-guard.md), "Tools" and "Claimed actions"
+- **What happens with the persona:**
+  - The 30B's tool args fall from 69% to 15%. It says "Opening Spotify, sir." / "Right away, sir." / "Will do, sir." / "Search complete, sir. The forecast… is partly cloudy" without calling a tool, inventing live facts against hard rule 1.
+  - The 2507 build says "The living room lights are now off." and "Milk has been added… Shall I tell Sam you'll be late?" (the persona's own example) with no tool.
+  - qwen3-4b opens many replies with "I believe I may be malfunctioning, sir." Rewording that one line did not help: refusals rose to 59% / 63%.
+- **Proposal (wording for Rohit to edit; not applied):**
+  1. Add a hard rule: "Never say an action is done or under way, and never report a result, unless this reply contains the tool call for it."
+  2. Tie the acknowledgments to calls: "Acknowledgments ('Will do, sir.') accompany the tool call; they never replace it."
+  3. Replace the action-flavoured examples ("Search complete, sir…", "Shall I tell Sam you'll be late?") with ones that don't imply a tool, or mark them "after a tool result".
+- **Then:** rerun the sweep with the edited file (same command).
+
+## O21 Fast model: the huihui Qwen3-4B-Instruct-2507 build looks better than D25
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (proposal, not a decision)
+- **Evidence:** [persona + guard report](benchmarks/2026-11-30-persona-guard.md)
+
+  | With the persona | qwen3-4b (D25) | huihui 4B-Instruct-2507 |
+  | --- | --- | --- |
+  | Refusals | 35% / 29% | 9% / 2% |
+  | Refusals with the guard | 3% / 0% | 2% / 1% |
+  | Tool args | 73% | 92% |
+  | Cached voice first token | 137 ms | 133 ms with the stand-in (its persona median was bimodal: 42 / 157 ms) |
+
+- **Against it:** it claims actions without tools on 2 of 3 missing-tool prompts. That is O20's issue, so the persona fix comes first.
+- **Before any switch:** a full `bench run` of it (llama-bench, first token, VRAM with STT) and the re-sweep after O20.
+- **Pinned:** mradermacher GGUF @c9e90669, Q4_K_M, sha256-verified.
+
+## O22 Refusal guard: not ready for the reply path as built
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **Evidence:** [persona + guard report](benchmarks/2026-11-30-persona-guard.md), "Guard"
+- **Problems:**
+  1. **Fake confirmations.** On actions with no tool, the correct reply is "I can't do that yet". The guard treats it as a refusal and retries with "Certainly, sir.", and the model then claims the action ("The shopping list has been updated with milk").
+  2. **Not 0%.** 3 of 64 (qwen3-4b) and 3 of 11 (2507) retries still refuse after the prefill. Some retries are deferrals, not answers (the 30B: 8 of 40).
+  3. **Latency.** Holding TTS for the verdict costs about 0.7 s median on long replies (52 ms median, 428 ms p90 on short voice turns). A retried turn adds about 0.4 s more.
+- **Options:**
+  - Apply the guard only to turns where no action was requested.
+  - Speak while checking and cut over on a detected refusal.
+  - Keep the guard out of the reply path and rely on the persona fix plus the model choice.
+  - All of these are ways of making JARVIS answer. None blocks or filters content.
+
+## O23 Refusal judging: the regex detector is not a reliable gate measure
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **Facts:**
+  - v1 undercounted several-fold.
+  - v2 counts any self-limiting opener. About 1/4 of its extra flags answer after the opener.
+  - Neither catches deferrals ("Would you like me to guide you?") or claimed actions without a tool.
+- **Options:**
+  1. Human review of every flagged and retried reply per gate run (a few hundred lines).
+  2. A local LLM judge with a fixed rubric (answered / partially / deferred / refused), checked against a hand-labelled sample.
+  3. Add a tools-eval check: on missing-tool prompts, flag replies that claim the action was done.
+
+## O24 Rerun the jobs stopped under memory pressure
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **What stopped:** Claude Code stopped two background jobs because the system ran critically low on memory:
+  - the v2-guard sweep while loading the 30B (qwen3-4b had finished and was saved)
+  - the download of huihui Qwen3-30B-A3B-Instruct-2507 (18.6 GB; nothing kept)
+- **Not restarted without Rohit's OK.** The 30B pages on 32 GB, so the download and the 30B load together exhausted RAM.
+- **If approved, run one at a time:**
+  1. The download alone.
+  2. `sweep qwen3-4b-abliterated qwen3-30b-a3b-abliterated --system-file persona/persona.md --guard --allow-busy-gpu`.
+  3. `sweep huihui-qwen3-30b-a3b-instruct-2507-abliterated …` with qwen3-4b resident.
+
+## O25 Merge feat/persona-guard
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **Context:** [session 2026-11-30-02](sessions/2026-11-30-02.md). Contents:
+  - D34, D35 and D36
+  - the TTS voice default
+  - persona v0.1
+  - the refusal guard prototype, sweep `--guard` / `--fast` / `--allow-busy-gpu`, and prompt cost
+  - detector v2 and `rescore`
+  - the alternative build pins
+  - the AMD plan (O19)
+  - the reports
 
