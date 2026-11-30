@@ -81,8 +81,8 @@ def test_e2e_totals_and_budget() -> None:
 
 def test_models_toml_is_complete() -> None:
     cfg = load_config()
-    assert len(cfg.llms("fast")) == 3
-    assert len(cfg.llms("main")) == 3
+    assert len(cfg.llms("fast")) == 5  # 3 original + 2 alternative builds (O14 b)
+    assert len(cfg.llms("main")) == 4  # 3 original + 1 alternative build (O14 b)
     assert len(cfg.llms("smoke")) == 1
     assert all(len(m.revision) == 40 for m in cfg.llm)
     assert all(m.file.lower().endswith(".gguf") and "q4_k_m" in m.file.lower() for m in cfg.llm)

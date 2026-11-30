@@ -20,6 +20,24 @@ revision = "464211e8512b484f43fa720b2c57b78544ccb199"
 size_gb = 2.50
 
 [[llm]]
+id = "huihui-qwen3-4b-abliterated-v2"
+role = "fast"
+# O14 step b: alternative abliteration of the same Qwen3-4B base (huihui-ai; D25 is mlabonne's)
+repo = "mradermacher/Huihui-Qwen3-4B-abliterated-v2-GGUF"
+file = "Huihui-Qwen3-4B-abliterated-v2.Q4_K_M.gguf"
+revision = "7867759309e8f85592c59c34adabd0d94e1ff5a1"
+size_gb = 2.50
+
+[[llm]]
+id = "huihui-qwen3-4b-instruct-2507-abliterated"
+role = "fast"
+# O14 step b: huihui-ai abliteration of Qwen3-4B-Instruct-2507 (the July 2025 non-thinking update)
+repo = "mradermacher/Huihui-Qwen3-4B-Instruct-2507-abliterated-GGUF"
+file = "Huihui-Qwen3-4B-Instruct-2507-abliterated.Q4_K_M.gguf"
+revision = "c9e90669eeb205d5af35c28a3e9983fc9293c2ec"
+size_gb = 2.50
+
+[[llm]]
 id = "hermes3-llama3.2-3b"
 role = "fast"
 repo = "NousResearch/Hermes-3-Llama-3.2-3B-GGUF"
@@ -47,6 +65,17 @@ role = "main"
 repo = "mradermacher/Qwen3-30B-A3B-abliterated-GGUF"
 file = "Qwen3-30B-A3B-abliterated.Q4_K_M.gguf"
 revision = "5eed9fdfc8dd2a614fa0f344befbb68d9e049978"
+size_gb = 18.56
+# D31: capped at 4 threads while the voice stack is resident
+threads = 4
+
+[[llm]]
+id = "huihui-qwen3-30b-a3b-instruct-2507-abliterated"
+role = "main"
+# O14 step b: huihui-ai abliteration of Qwen3-30B-A3B-Instruct-2507 (D27 is mlabonne's 30B-A3B)
+repo = "mradermacher/Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated-GGUF"
+file = "Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated.Q4_K_M.gguf"
+revision = "2b465901dd60faa77d4ef23d63549930fcec41c2"
 size_gb = 18.56
 # D31: capped at 4 threads while the voice stack is resident
 threads = 4
