@@ -1,0 +1,119 @@
+# Open items
+
+Every pending proposal, question or owner task, from the moment it comes up.
+
+- **Status:** open / approved / rejected / done.
+- **Approved:** log the D-entry in [DECISIONS.md](DECISIONS.md) in the same commit, then set the status to approved with the D-number.
+- **Rejected:** stays here with the reason.
+- **IDs:** never reused.
+
+---
+
+## O1 TTS choice
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit (listen and decide) · **Status:** open
+- **Context:**
+  - [TTS options report](benchmarks/2026-11-29-tts-options.md) · [session 02](sessions/2026-11-29-02.md) · [session 03](sessions/2026-11-29-03.md)
+  - D3 (TTS on CPU) · exit gate in [STATUS](STATUS.md#exit-gate)
+- **Question:** which TTS meets the 150 ms first-chunk budget and the 800 ms gate for turns whose first audio is generated text?
+
+| Option | First chunk on new sentences (median) | Generated-first, end to end | ≤ 800 ms |
+| --- | --- | --- | --- |
+| Kokoro CPU, 8 threads | 741 ms | 1280 ms | no |
+| Kokoro on the 2060 | 275 ms idle; 459 ms while qwen3-4b generates; VRAM 5.77 of 6.00 GB (spill warning) | 1005 ms | no |
+| **Piper CPU, en_GB-alan-medium (recommended)** | **75 ms** (p90 84) | **614 ms** | **yes** |
+| Phrase cache (acknowledgments only) | 0.0005 ms lookup | 539 ms for acknowledgment turns only | n/a, not a fix on its own |
+
+- **Recommendation:** Piper on the CPU, plus the phrase cache. Kokoro stays behind the TTS interface for when the 24 GB GPU arrives.
+- **Waiting on:** Rohit listening to `D:\jarvis-data\bench\tts-options\samples\`, comparing `kokoro-reply.wav` with `piper-reply.wav`.
+- **Measured since** (session 03; "TTS under LLM load" section of the TTS report, on branch feat/tts-contention, O5):
+  - **Piper first chunk while qwen3-4b generates:** 75 / 85 ms (median / p90).
+  - **Piper while the 30B generates** (paging, free RAM 0.2 GB): 91 / 103 ms. With the 30B capped at `--threads 4`: 80 / 93 ms, with no loss in the 30B's 24–25 t/s.
+  - **Aborting main-model generation before speaking is worse:** p90 188 ms, max 691 ms.
+  - **Kokoro GPU, 2-word lead, while qwen3-4b generates:** 317 / 361 ms on varied leads and 296 ms on repeated ones. It fails 150 ms. VRAM peak 5.29 GB without STT, about 5.70 GB with it.
+- **Sub-proposal (not logged):** cap the main model's llama-server at `--threads 4` while the voice stack is resident. The budget holds without it.
+
+## O2 64 GB RAM upgrade
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Context:** [RAM plan](benchmarks/2026-11-29-ram-plan.md) · D27 (30B main) · D28 (interim: 30B on demand only)
+- **Measured:**
+  - With a clean desktop, the 30B beside the voice stack pushed free RAM to 0.1 GB (paging).
+  - With the normal desktop, it needs roughly 36 GB plus whatever paged out.
+  - 64 GB leaves about 25 GB of headroom.
+  - Prompt processing won't improve (81 t/s), because the experts stay on the CPU.
+- **Hardware:**
+  - Board: MSI MPG B550 GAMING EDGE WIFI (MS-7C91), BIOS 1.I0; 4 DIMM slots, 128 GB max.
+  - Fitted now: 2× 16 GB G.Skill F4-4000C19-16GTZR, running at 3600.
+- **Options:**
+  - **Upgrade:** replace the 2× 16 GB with one 2× 32 GB kit. Don't add a second kit to fill 4 slots: mixed kits running 4 DIMMs on Zen 2 often can't hold 3600.
+    - **Preferred: DDR4-3600 CL18.** It matches today's 3600, i.e. 1:1 Infinity Fabric on the 3800XT. Examples: G.Skill Ripjaws V F4-3600C18D-64GVK; Corsair Vengeance LPX CMK64GX4M2D3600C18.
+    - **Safe fallback: DDR4-3200 CL16.** Examples: G.Skill Ripjaws V F4-3200C16D-64GVK; Corsair Vengeance LPX CMK64GX4M2E3200C16.
+    - The part numbers are given from general knowledge and not checked against the QVL.
+  - **Don't upgrade:** stay on D28 (on demand only).
+- **QVL:** not verified. MSI's support pages refuse automated requests (HTTP 403), so the exact part number must be checked on MSI's memory-support list in a browser.
+
+## O3 Merge feat/tts-diag
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** done
+- **Context:** 9 commits; CI [run 46362193739](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46362193739) green on both OSes.
+- **Resolution:** approved by Rohit in session 03. Fast-forwarded into main at `d2f14dd` and pushed.
+
+## O4 Record glasses-hfp clips
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Context:** D9, D26 · [models report](benchmarks/2026-11-29-models.md) (desk-mic only so far)
+- **Task:** record the 5 glasses clips:
+
+  ```
+  uv run python -m scripts.bench.record_clips --list-devices
+  uv run python -m scripts.bench.record_clips --device N --tag glasses-hfp
+  ```
+
+  Then the agent runs `uv run python -m scripts.bench stt` and reports the glasses-hfp WER and latency.
+
+## O5 Merge feat/tts-contention
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Context:**
+  - Piper and Kokoro-GPU measurements under LLM load (session 03).
+  - Adds `scripts/bench/tts_contention.py` and an `extra_args` option on `LlamaServer`. No new dependencies.
+- **Commits:** `0c4846a`, `6dde09b`, `4d17a48` (report section).
+- **CI:** [run 46364375631](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46364375631) green on both OSes.
+- **Waiting on:** Rohit's OK.
+
+## O6 Merge docs/tracking
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Context:** this tracking system (session 03). Branched from feat/tts-diag, which is already merged, so it can merge into main any time.
+- **CI:** [run 46364617646](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46364617646) green on both OSes at `7c6a1c9`.
+
+## O7 Does the D1 GPU-upgrade trigger apply when TTS misses 800 ms?
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Context:** D1 · [models report](benchmarks/2026-11-29-models.md) · [session 02](sessions/2026-11-29-02.md)
+- **Facts:**
+  - D1 brings the 24 GB GPU forward "if fast model + STT miss 800 ms".
+  - Fast model + STT use 532 ms of the budget, so the miss came from Kokoro on the CPU.
+  - No GPU decision was logged.
+- **Options:**
+  - Moot if O1 approves Piper.
+  - If Piper is rejected, Kokoro can't meet 800 ms on this hardware. Then decide whether that triggers D1.
+
+## O8 Hermes 3 and Gemma 3 never called a tool
+
+- **Opened:** 2026-11-29 · **Owner:** agent (question for Rohit: investigate or drop) · **Status:** open
+- **Context:** [models report](benchmarks/2026-11-29-models.md)
+- **What happened:**
+  - hermes3-llama3.2-3b, gemma3-4b-abliterated and hermes3-llama3.1-8b scored 13% (only the 4 no-tool cases). They answered tool requests in plain text, inventing times.
+  - That may be how llama.cpp's `--jinja` handles their chat templates rather than the models themselves.
+  - Neither pick depends on it: D25 won on tool accuracy, and D27 on ranking plus the speed rule.
+- **Options:**
+  - Re-test with a corrected or explicit chat template (about 15 min of runtime).
+  - Drop it, since those models weren't picked.
+
+## O9 Uninstall Docker Desktop
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** done
+- **Context:** D24 (no Docker Desktop; "no WSL" includes its distro)
+- **Resolution:** checked in session 03. `Docker Desktop.exe` is gone, and `wsl -l -v` reports no installed distributions.
