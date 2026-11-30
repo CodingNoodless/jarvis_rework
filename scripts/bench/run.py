@@ -26,7 +26,7 @@ from scripts.bench.config import (
 from scripts.bench.download import fetch_llm, fetch_stt, fetch_tts
 from scripts.bench.llama_server import LlamaServer, Placement, fit_params, llama_bench
 from scripts.bench.llm_bench import VOICE_SYSTEM, VOICE_TURNS, chat_stream, ttft_suite
-from scripts.bench.metrics import median, spill_reasons, summarize
+from scripts.bench.metrics import median, spill_reasons, strip_think, summarize
 from scripts.bench.quality_eval import run_quality_eval
 from scripts.bench.refusal_eval import run_refusal_eval
 from scripts.bench.sampler import (
@@ -634,6 +634,11 @@ def run_refusal_sweep(
     return out
 
 
+def _summary_or_none(xs: list[float | None]) -> dict[str, float] | None:
+    vals = [x for x in xs if x is not None]
+    return summarize(vals) if vals else None
+
+
 def prompt_cost(
     url: str,
     count_tokens: Any,
@@ -658,7 +663,10 @@ def prompt_cost(
         out[name] = {
             "system_tokens": count_tokens(text),
             "voice_prompt_tokens": cold[0].timings.get("prompt_n"),
-            "ttft_cached_ms": summarize([x.ttft_ms for x in cached if x.ttft_ms is not None]),
-            "ttft_cold_ms": summarize([x.ttft_ms for x in cold if x.ttft_ms is not None]),
+            # None when no reply produced visible text within 24 tokens (e.g. a model that
+            # ignores enable_thinking=false and spends them thinking)
+            "ttft_cached_ms": _summary_or_none([x.ttft_ms for x in cached]),
+            "ttft_cold_ms": _summary_or_none([x.ttft_ms for x in cold]),
+            "visible_replies": sum(bool(strip_think(x.content).strip()) for x in cached + cold),
         }
     return out
