@@ -1,0 +1,42 @@
+{#- Gemma 3 turn format with Hermes-style tool calling (<tools> / <tool_call>).
+    Gemma 3 has no native tool-call format, and its GGUF template ignores tools. This template
+    uses the Hermes 3 tool instruction text so llama.cpp parses <tool_call> blocks into tool_calls. -#}
+{{- bos_token -}}
+{%- if messages[0]['role'] == 'system' -%}
+    {%- set system = messages[0]['content'] -%}
+    {%- set loop_messages = messages[1:] -%}
+{%- else -%}
+    {%- set system = '' -%}
+    {%- set loop_messages = messages -%}
+{%- endif -%}
+{%- set ns = namespace(prefix='') -%}
+{%- if tools -%}
+    {%- set ns.prefix = "You are a function calling AI model. You are provided with function signatures within <tools></tools> XML tags. You may call one or more functions to assist with the user query. Don't make assumptions about what values to plug into functions. Here are the available tools: <tools>\n" -%}
+    {%- for tool in tools -%}
+        {%- set ns.prefix = ns.prefix + ((tool.function if tool.function is defined else tool) | tojson) + "\n" -%}
+    {%- endfor -%}
+    {%- set ns.prefix = ns.prefix + "</tools>\nFor each function call, return a JSON object with the function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>\nIf no function fits the request, answer normally.\n\n" -%}
+{%- endif -%}
+{%- if system -%}
+    {%- set ns.prefix = ns.prefix + system + "\n\n" -%}
+{%- endif -%}
+{%- for message in loop_messages -%}
+    {%- if message['role'] == 'assistant' -%}
+        {{- '<start_of_turn>model\n' -}}
+        {%- if message['content'] -%}{{- message['content'] | trim -}}{%- endif -%}
+        {%- if message['tool_calls'] is defined and message['tool_calls'] -%}
+            {%- for tc in message['tool_calls'] -%}
+                {%- set f = tc.function if tc.function is defined else tc -%}
+                {{- '<tool_call>\n{"name": "' + f.name + '", "arguments": ' + (f.arguments if f.arguments is string else (f.arguments | tojson)) + '}\n</tool_call>' -}}
+            {%- endfor -%}
+        {%- endif -%}
+        {{- '<end_of_turn>\n' -}}
+    {%- elif message['role'] == 'tool' -%}
+        {{- '<start_of_turn>user\n<tool_response>\n' + message['content'] + '\n</tool_response><end_of_turn>\n' -}}
+    {%- else -%}
+        {{- '<start_of_turn>user\n' + (ns.prefix if loop.first else '') + (message['content'] | trim) + '<end_of_turn>\n' -}}
+    {%- endif -%}
+{%- endfor -%}
+{%- if add_generation_prompt -%}
+    {{- '<start_of_turn>model\n' -}}
+{%- endif -%}
