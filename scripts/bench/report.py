@@ -189,6 +189,27 @@ def _mib_gb(x: Any) -> str:
     return "–" if x is None else f"{x / 1024:.2f}"
 
 
+def stt_section(results: dict[str, Any]) -> list[str]:
+    L = [
+        "## Speech-to-text (GPU, int8)",
+        "",
+        "| Model | Clip set | n | Latency to final (median / p90) | WER | VRAM peak Δ GB |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for s in results.get("stt", []):
+        for tag, t in s["by_tag"].items():
+            L.append(
+                f"| {s['id']} | {tag} | {t['n']} | {_f(t['latency_ms']['median'])} / {_f(t['latency_ms']['p90'])} ms "
+                f"| {t['wer']:.1%} | {_mib_gb(_get(s, 'memory', 'vram_delta_mib'))} |"
+            )
+    return [*L, ""]
+
+
+def render_stt(results: dict[str, Any]) -> str:
+    """STT-only rerun (e.g. after recording the glasses-hfp clips)."""
+    return "\n".join([f"# STT rerun: {results['meta']['started'][:10]}", "", *stt_section(results)])
+
+
 def render(results: dict[str, Any], smoke: bool) -> str:
     meta = results["meta"]
     base = results.get("baseline", {})
@@ -234,20 +255,7 @@ def render(results: dict[str, Any], smoke: bool) -> str:
         "",
     ]
 
-    # STT
-    L += [
-        "## Speech-to-text (GPU, int8)",
-        "",
-        "| Model | Clip set | n | Latency to final (median / p90) | WER | VRAM peak Δ GB |",
-        "| --- | --- | --- | --- | --- | --- |",
-    ]
-    for s in results.get("stt", []):
-        for tag, t in s["by_tag"].items():
-            L.append(
-                f"| {s['id']} | {tag} | {t['n']} | {_f(t['latency_ms']['median'])} / {_f(t['latency_ms']['p90'])} ms "
-                f"| {t['wer']:.1%} | {_mib_gb(_get(s, 'memory', 'vram_delta_mib'))} |"
-            )
-    L += [""]
+    L += stt_section(results)
 
     # TTS
     L += [

@@ -3,6 +3,7 @@
     uv run python -m scripts.bench run --smoke     # tiny model, synthetic clips, ~10 min
     uv run python -m scripts.bench run             # full run (needs recorded clips + downloads)
     uv run python -m scripts.bench download        # fetch every pinned candidate, nothing else
+    uv run python -m scripts.bench stt             # STT only, all recorded clip sets (glasses-hfp)
     uv run python -m scripts.bench report <run_dir>
     uv run python -m scripts.bench.record_clips --help
 
@@ -30,6 +31,8 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("download")
     d.add_argument("--smoke", action="store_true")
     d.add_argument("--data-dir", type=Path, default=None)
+    st = sub.add_parser("stt", help="rerun only the STT stage on the recorded clips")
+    st.add_argument("--data-dir", type=Path, default=None)
     rp = sub.add_parser("report")
     rp.add_argument("run_dir", type=Path)
     rp.add_argument("--smoke", action="store_true")
@@ -50,6 +53,12 @@ def main(argv: list[str] | None = None) -> int:
         for s in stts:
             fetch_stt(paths, s)
         fetch_tts(paths, cfg)
+        return 0
+
+    if args.cmd == "stt":
+        from scripts.bench.run import run_stt_only
+
+        print(run_stt_only(cfg, paths))
         return 0
 
     from scripts.bench.run import RunOptions, run

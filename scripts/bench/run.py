@@ -69,11 +69,13 @@ class RunOptions:
 
 
 class Run:
-    def __init__(self, cfg: BenchConfig, paths: Paths, opts: RunOptions) -> None:
+    def __init__(
+        self, cfg: BenchConfig, paths: Paths, opts: RunOptions, label: str | None = None
+    ) -> None:
         self.cfg = cfg
         self.paths = paths
         self.opts = opts
-        self.dir = paths.new_run_dir("smoke" if opts.smoke else "full")
+        self.dir = paths.new_run_dir(label or ("smoke" if opts.smoke else "full"))
         self.bin = paths.llama_cpp_dir(cfg.llama_cpp.tag)
         self.results: dict[str, Any] = {"meta": self._meta(), "fast": {}, "main": {}, "coload": []}
         add_cuda_dlls(self.bin)
@@ -397,3 +399,22 @@ def run(cfg: BenchConfig, paths: Paths, opts: RunOptions) -> Path:
     r.log(f"Residents for main-model runs: {fast_res.id} + {stt_res.id}")
     r.main_with_residents(mains, fast_res, stt_res)
     return r.finish()
+
+
+def run_stt_only(cfg: BenchConfig, paths: Paths) -> Path:
+    """STT stage alone on every recorded clip set; writes <run_dir>/stt.md, not docs/."""
+    opts = RunOptions(
+        smoke=False, tool_limit=None, refusal_limit=None, quality_limit=None, reps=5, stt_reps=5
+    )
+    r = Run(cfg, paths, opts, label="stt")
+    r.log(f"Run dir: {r.dir}")
+    r.preflight()
+    r.baseline()
+    clips = r.clips({})
+    r.log(f"Clip sets: {sorted({c.tag for c, _ in clips})}")
+    r.stt(cfg.stt, clips)
+    r.results["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    r.save()
+    out = r.dir / "stt.md"
+    out.write_text(report.render_stt(r.results), encoding="utf-8")
+    return out
