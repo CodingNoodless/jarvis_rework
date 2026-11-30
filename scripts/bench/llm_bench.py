@@ -144,6 +144,7 @@ def chat(
     tools: list[dict[str, Any]] | None = None,
     max_tokens: int = 256,
     temperature: float = 0.0,
+    seed: int = 42,
     timeout_s: float = 1800,
 ) -> dict[str, Any]:
     """Non-streamed chat completion; returns the raw response JSON."""
@@ -151,7 +152,7 @@ def chat(
         "messages": messages,
         "max_tokens": max_tokens,
         "temperature": temperature,
-        "seed": 42,
+        "seed": seed,
         "chat_template_kwargs": NO_THINK,
     }
     if tools:
