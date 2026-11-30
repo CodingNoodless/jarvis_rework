@@ -3,6 +3,7 @@
 One line per change to the locked plan or per major technical choice. Newest first.
 Format: `YYYY-MM-DD — what changed — why`
 
+- 2026-11-29 — D25 Fast model is qwen3-4b-abliterated Q4_K_M (mradermacher/Qwen3-4B-abliterated-GGUF @464211e8), fully on GPU — fast-model rule: all three candidates met 250 ms voice first token (152 / 42 / 85 ms); best tool-argument accuracy 90% vs 13% and 13%, 0/20 refusals (docs/benchmarks/2026-11-29-models.md)
 - 2026-11-29 — D24 No Docker Desktop: "no WSL" (D10) includes its docker-desktop distro; nothing in Phases 1–2 needs containers, and container-based work (sandbox included) moves to the Phase 3 dedicated box — owner's choice
 - 2026-11-29 — D23 SpeechBrain ECAPA models are fetched in copy mode, not symlinks — Windows symlink creation fails without admin rights
 - 2026-11-29 — D22 InsightFace (Phase 5) is built with VS Build Tools, or its ONNX models run directly — needs a C++ compiler on Windows
