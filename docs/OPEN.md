@@ -450,4 +450,5 @@ Every pending proposal, question or owner task, from the moment it comes up.
   - the resident fast-model default (D37) and the VRAM reading in the sweep
   - persona v0.2 (D38)
   - the report and the persona LoRA proposal
+- **CI:** [run 46475008760](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46475008760) green on both OSes.
 
