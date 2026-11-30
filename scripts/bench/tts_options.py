@@ -277,33 +277,64 @@ def kokoro_gpu(paths: Paths, reps: int, algo: str) -> None:
 # --- Piper ----------------------------------------------------------------------------------
 
 
-def piper(paths: Paths, reps: int) -> None:
+# en_GB voices at PIPER_VOICE_REV: path and the LFS sha256 Hugging Face publishes for it.
+PIPER_VOICES: dict[str, tuple[str, str]] = {
+    "alan-medium": (PIPER_VOICE, PIPER_VOICE_SHA256),
+    "alan-low": ("en/en_GB/alan/low/en_GB-alan-low.onnx",
+                 "a1f60584620a2bed203de823d08f5abb336fb15f3d6f33f8c341e3e2cabf5dde"),
+    "northern_english_male-medium": (
+        "en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx",
+        "41199d55776c142c151e018cf77bea80ca5f01b7b834f81cd781df5b751bf2fb"),
+    "semaine-medium": ("en/en_GB/semaine/medium/en_GB-semaine-medium.onnx",
+                       "d6dab6f3b92db43ea3f78c7f20dc8eadb47a1f15d8a1c9d451cf3ccd201a2f66"),
+    "vctk-medium": ("en/en_GB/vctk/medium/en_GB-vctk-medium.onnx",
+                    "fc3d92d266b1a6c03af2a38215e0eee430ca7fb360f641d7c3dcb17c7670c0f3"),
+    "aru-medium": ("en/en_GB/aru/medium/en_GB-aru-medium.onnx",
+                   "cbdeeec713222dc17fb8f52212b62b30b8ddbaa521a6781022ed86a4a136e5bc"),
+    "cori-high": ("en/en_GB/cori/high/en_GB-cori-high.onnx",
+                  "470b4dd634c98f8a4850d7626ffc3dfc90774628eeef6605a6dd8f88f30a5903"),
+}  # fmt: skip
+
+
+def piper_voice_path(paths: Paths, key: str) -> Path:
+    """Download (pinned) and sha256-check one Piper voice and its config."""
     from huggingface_hub import hf_hub_download
-    from piper import PiperVoice  # pyright: ignore[reportMissingImports]  # piper venv only
 
     from scripts.bench.download import check_sha256
 
+    rel, sha = PIPER_VOICES[key]
     root = paths.models / "piper"
-    model = Path(
-        hf_hub_download(
-            "rhasspy/piper-voices", PIPER_VOICE, revision=PIPER_VOICE_REV, local_dir=root
-        )
-    )
-    hf_hub_download(
-        "rhasspy/piper-voices", PIPER_VOICE + ".json", revision=PIPER_VOICE_REV, local_dir=root
-    )
-    check_sha256(model, PIPER_VOICE_SHA256)
+    model = Path(hf_hub_download("rhasspy/piper-voices", rel, revision=PIPER_VOICE_REV,
+                                 local_dir=root))  # fmt: skip
+    hf_hub_download("rhasspy/piper-voices", rel + ".json", revision=PIPER_VOICE_REV, local_dir=root)
+    check_sha256(model, sha)
+    return model
+
+
+def piper(
+    paths: Paths, reps: int, voice_key: str = "alan-medium", speaker: str | None = None
+) -> None:
+    from piper import PiperVoice, SynthesisConfig  # pyright: ignore[reportMissingImports]
+
+    model = piper_voice_path(paths, voice_key)
     t0 = time.perf_counter()
     voice = PiperVoice.load(str(model))
     load_s = time.perf_counter() - t0
+    speakers: dict[str, int] = dict(voice.config.speaker_id_map)
+    if speaker is not None and speaker not in speakers:
+        raise SystemExit(f"{voice_key} has no speaker {speaker!r}; it has {sorted(speakers)}")
+    syn = SynthesisConfig(speaker_id=speakers[speaker]) if speaker is not None else None
 
     def first_chunk_ms(text: str) -> float:
         t = time.perf_counter()
-        for _chunk in voice.synthesize(text):
+        for _chunk in voice.synthesize(text, syn_config=syn):
             return (time.perf_counter() - t) * 1000
         raise RuntimeError("no audio")
 
-    data = {"option": "piper-cpu", "voice": Path(PIPER_VOICE).stem, "load_s": load_s,
+    default = voice_key == "alan-medium" and speaker is None
+    tag = "piper" if default else f"piper-{voice_key}" + (f"-{speaker}" if speaker else "")
+    data = {"option": "piper-cpu" if default else tag, "voice": Path(model).stem,
+            "speaker": speaker, "sample_rate": voice.config.sample_rate, "load_s": load_s,
             **measure_first_chunk(first_chunk_ms, reps)}  # fmt: skip
     # Samples for a listening comparison (never committed: they live under JARVIS_DATA_DIR).
     import wave
@@ -311,9 +342,16 @@ def piper(paths: Paths, reps: int) -> None:
     sample_dir = out_dir(paths) / "samples"
     sample_dir.mkdir(exist_ok=True)
     for name, text in (("ack", TTS_TEXTS["ack"]), ("reply", TTS_TEXTS["reply"])):
-        with wave.open(str(sample_dir / f"piper-{name}.wav"), "wb") as w:
-            voice.synthesize_wav(text, w)
-    _save(paths, "piper-cpu", data)
+        with wave.open(str(sample_dir / f"{tag}-{name}.wav"), "wb") as w:
+            voice.synthesize_wav(text, w, syn_config=syn)
+    _save(paths, "piper-cpu" if default else tag, data)
+
+
+def piper_speakers(paths: Paths, voice_key: str) -> None:
+    from piper import PiperVoice  # pyright: ignore[reportMissingImports]
+
+    voice = PiperVoice.load(str(piper_voice_path(paths, voice_key)))
+    print(json.dumps(dict(voice.config.speaker_id_map), indent=1))
 
 
 # --- Phrase cache ---------------------------------------------------------------------------
@@ -500,6 +538,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--threads", type=int, default=None)
     ap.add_argument("--algo", default="HEURISTIC", help="cudnn_conv_algo_search for kokoro-gpu")
     ap.add_argument("--out", type=Path, default=None, help="report: markdown path")
+    ap.add_argument("--voice", default="alan-medium", help="piper: key in PIPER_VOICES")
+    ap.add_argument("--speaker", default=None, help="piper: speaker name in a multi-speaker voice")
+    ap.add_argument("--list-speakers", action="store_true", help="piper: print the speaker map")
     args = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")  # pyright: ignore[reportAttributeAccessIssue]
     paths = get_paths()
@@ -508,7 +549,10 @@ def main(argv: list[str] | None = None) -> int:
     elif args.mode == "kokoro-gpu":
         kokoro_gpu(paths, args.reps, args.algo)
     elif args.mode == "piper":
-        piper(paths, args.reps)
+        if args.list_speakers:
+            piper_speakers(paths, args.voice)
+        else:
+            piper(paths, args.reps, args.voice, args.speaker)
     elif args.mode == "cache":
         cache(paths, args.reps)
     else:
