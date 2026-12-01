@@ -586,3 +586,14 @@ Every pending proposal, question or owner task, from the moment it comes up.
      - weaker on dodges and false offers.
 - **Session 2's other jobs** (data v2, adapter v2) wait on this, because the filter uses the judge.
 
+
+## O38 Session 2, re-planned for D49: key, apps, approval
+
+- **Opened:** 2026-12-01 · **Owner:** Rohit · **Status:** open (waiting on you)
+- **Plan:** [session 2 plan v2](plans/2026-12-01-session2-v2.md).
+  - **Pod:** ~2.5 h expected, 3 h ceiling, **$2.72 at most**, so total spend ≤ $4.83 (under $9).
+  - **Claude:** ~$2.55 under the $3 cap.
+- **Needed from you:**
+  1. Put a Claude API key in `.env` as `JARVIS_CONSULTANT_API_KEY` (step H1, Claude calibration).
+  2. Close your apps when you're ready for H2–H4 (local split judge: ~20.6 GB free RAM, 20–40 min), and tell me.
+  3. Approve renting after H1–H4. The plan's stop rules decide whether the filter runs `split` or `none`.
