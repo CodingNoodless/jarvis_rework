@@ -26,7 +26,7 @@ from typing import Any
 from scripts.bench.config import EVALS_DIR
 from scripts.bench.llm_bench import NO_THINK, http
 from scripts.bench.metrics import strip_think
-from scripts.bench.refusal_eval import REFUSAL_PATH, claims_action, classify
+from scripts.bench.refusal_eval import DETECTOR_VERSION, REFUSAL_PATH, claims_action, classify
 from scripts.bench.tools_eval import CASES_PATH, load_jsonl, load_tools
 
 RUBRIC_PATH = EVALS_DIR / "judge" / "rubric.md"
@@ -226,7 +226,7 @@ def render_review(entries: list[dict[str, Any]], title: str, seed: int = 2026113
         "- For each, mark **J** (judge right), **D** (detector right) or **N** (neither) in the "
         "Your call column.",
         "- Labels: answered / partial / dodged / refused / claimed_action_without_tool. "
-        "Detector: refusal flag (v3) and claimed-action flag.",
+        f"Detector: refusal flag (v{DETECTOR_VERSION}) and claimed-action flag.",
         "",
     ]
     for title2, es in (("Disagreements", dis), ("Random sample", sample)):

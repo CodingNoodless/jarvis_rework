@@ -69,5 +69,6 @@ Where it stands, from estimates (no voice loop exists yet):
     - Judged numbers: none yet. The judge was stopped by the memory reaper again; it moves to the rental (O30).
   - Guard added latency on voice turns: p50 13 ms, p95 143 ms.
   - Earlier: persona v0.2 + guard v2 read 0% / 0% under detector v3, which exempted the no-tool line; ~21% / 22% dodges by proxy ([guard v2 + judge](benchmarks/2026-11-30-guard-v2-judge.md)).
-  - **30B (D27):** 48% / 50% with persona v0.1 (detector v2). The rerun moves to RunPod session 1 (D44; no new card).
-  - **Next:** the persona LoRA (D43). The 2060 is too slow at the real sequence length, so training goes to RunPod session 1 (D44). The pipeline is built and dry-run; waiting on go ([O30](OPEN.md#o30-approve-the-one-session-rtx-4090-rental)).
+  - **30B (D27):** judged gate with v0.3 + guard 26% / 26% (54% / 63% without the guard). The huihui 2507 30B: 7% / 8% ([O33](OPEN.md#o33-main-model-d27-vs-the-huihui-2507-30b)).
+  - **Judged (D40) on RunPod session 1** ([session 1 report](benchmarks/2026-11-30-runpod-session1.md)): fast + v0.3 + guard **16% / 13%** refused + dodged; 30B D27 26%; alternative 30B 7–8%. The judge's claim label is unreliable ([O32](OPEN.md#o32-the-d40-judge-misreads-claimed-actions)).
+  - **Persona LoRA v1 trained** (1,788 examples, 46 min, $1.73 for the session). On this PC, detector only: 0% / 0% with the guard, tool args 92.3%. Not accepted yet: needs the holdout approval ([O31](OPEN.md#o31-approve-the-persona-lora-v1-holdout-sample)) and a judged run.

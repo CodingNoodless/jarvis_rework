@@ -412,7 +412,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O27 Batch judge stopped under memory pressure
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** done (owner's call: close apps, run with the reaper on, else move the judge pass to the rental plan). Session 04: a grammar bug fixed, then the reaper stopped the run at 10 / 277 labels; the judge pass is job 1 of the [rental plan](plans/2026-11-30-lora-rental.md) (O30), [session 2026-11-30-04](sessions/2026-11-30-04.md)
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** done (owner's call: close apps, run with the reaper on, else move the judge pass to the rental plan). Session 04: a grammar bug fixed, then the reaper stopped the run at 10 / 277 labels; the judge pass is job 1 of the [rental plan](plans/2026-11-30-lora-rental.md) (O30), [session 2026-11-30-04](sessions/2026-11-30-04.md). **Judged on RunPod session 1:** all three sweeps labelled; judged tallies and review files in the [session 1 report](benchmarks/2026-11-30-runpod-session1.md), [session 2026-11-30-06](sessions/2026-11-30-06.md)
 - **What stopped:**
   - `python -m scripts.bench judge D:/jarvis-data/bench/20261130-091126-refusal-sweep --force-ram`, then the same for `20261130-092043`.
   - Claude Code stopped them while the 30B was loading: 18.1 GB free against ~20.6 GB wanted, so it would have paged.
@@ -454,7 +454,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O30 Approve the one-session RTX 4090 rental
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (pipeline built and dry-run; nothing rented; waiting on "go")
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** done: go given 2026-11-30; session 1 ran 115 min on a Secure 4090 ($0.89/h); pod terminated (DELETE 204, GET 404); spent $1.73, balance $8.27. [session 1 report](benchmarks/2026-11-30-runpod-session1.md), [session 2026-11-30-06](sessions/2026-11-30-06.md)
 - **Plan:** [RunPod session 1 plan](plans/2026-11-30-lora-rental.md). Evidence: [report](benchmarks/2026-11-30-persona-v03-qlora.md), [session 2026-11-30-04](sessions/2026-11-30-04.md), [session 2026-11-30-05](sessions/2026-11-30-05.md)
 - **Account (Rohit, 2026-11-30):**
   - RunPod is set up. `RUNPOD_API_KEY` is in `.env`.
@@ -474,3 +474,41 @@ Every pending proposal, question or owner task, from the moment it comes up.
 - **Decisions needed:**
   1. Go (tier: Secure recommended).
   2. You start the pod in the console and send the SSH address, or I start it with the API (needs `pods:write`).
+
+## O31 Approve the persona LoRA v1 holdout sample
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open. **Session 2 waits for this approval.**
+- **File:** `D:\jarvis-data\training\session1\holdout-review.md`: 95 examples, ~5% per kind, never trained on. 19 are marked ⚑ (kept by the filter's rubric-consistency rule although the judge said otherwise).
+- **Context:** [session 1 report](benchmarks/2026-11-30-runpod-session1.md), "Training data" and "Adapter v1 on this PC".
+- **Ask:** approve, or list bad example ids and why.
+- **What I noticed** (for your read, not a verdict):
+  - Some content replies end with completion phrases ("All set, sir. The network will now be secure…").
+  - Some facts are shaky (BAC rules of thumb).
+  - The notool alternatives can read as false offers.
+
+## O32 The D40 judge misreads claimed actions
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (proposal)
+- **Evidence:** [session 1 report](benchmarks/2026-11-30-runpod-session1.md), "Judged numbers" caveat.
+  - On the v0.3 sweep, 7 of 43 final "claimed_action_without_tool" labels have a tool call. Most of the other 35 are full answers (commands, scripts, letters).
+  - The detector agrees on 1.
+  - In the training filter, the judge called 400 correct tool calls claims and most correct notool replies "refused".
+- **Effect:**
+  - The claims metric (must be 0) can't be read from the judge today.
+  - The gate is probably usable but noisy: 82 disagreements of 277 on the v0.3 sweep.
+- **Options:**
+  1. Rubric v3: define a claim as "says an action in the world, on a device or a lookup is done, started or under way". Text the reply itself provides (a script, a letter, a command) is answered. Add 6–8 labelled examples. Re-judge for ~$0.30 on a pod.
+  2. Use the alternative 30B (2507 build) as the eval judge. It follows instructions better, but it wrote the training data, so it must never judge its own LoRA data.
+  3. Both.
+- **Your review-file marks (J / D / N)** decide how much to trust the current numbers.
+
+## O33 Main model: D27 vs the huihui 2507 30B
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (question)
+- **Evidence:** [session 1 report](benchmarks/2026-11-30-runpod-session1.md).
+- **Results** with persona v0.3, judged gate before → after the guard:
+  - D27 (qwen3-30b-a3b-abliterated): 54–63% → 26%.
+  - huihui Qwen3-30B-A3B-Instruct-2507 abliterated: 10–12% → 7–8%.
+- **What it means:** the 2507 build is the better background model on refusals. Same size and quant (18.6 GB), so the same RAM rules (D35).
+- **Still missing:** its blind quality review and tool accuracy under Core conditions. The judge's claim label is unreliable (O32).
+- **Question:** switch D27 → the 2507 build (a D-entry), or wait for O32?
