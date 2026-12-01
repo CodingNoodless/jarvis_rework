@@ -69,5 +69,5 @@ Where it stands, from estimates (no voice loop exists yet):
     - Judged numbers: none yet. The judge was stopped by the memory reaper again; it moves to the rental (O30).
   - Guard added latency on voice turns: p50 13 ms, p95 143 ms.
   - Earlier: persona v0.2 + guard v2 read 0% / 0% under detector v3, which exempted the no-tool line; ~21% / 22% dodges by proxy ([guard v2 + judge](benchmarks/2026-11-30-guard-v2-judge.md)).
-  - **30B (D27):** 48% / 50% with persona v0.1 (detector v2). Reruns wait for the RX 9060 XT (D41).
-  - **Next:** the persona LoRA (D43). The 2060 is too slow at the real sequence length, so training goes to the one-session rental ([O30](OPEN.md#o30-approve-the-one-session-rtx-4090-rental)).
+  - **30B (D27):** 48% / 50% with persona v0.1 (detector v2). The rerun moves to RunPod session 1 (D44; no new card).
+  - **Next:** the persona LoRA (D43). The 2060 is too slow at the real sequence length, so training goes to RunPod session 1 (D44). The pipeline is built and dry-run; waiting on go ([O30](OPEN.md#o30-approve-the-one-session-rtx-4090-rental)).

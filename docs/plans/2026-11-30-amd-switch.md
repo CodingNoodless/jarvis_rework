@@ -1,6 +1,6 @@
 # Plan: switch to (or add) a Radeon RX 9060 XT 16 GB
 
-- **Status:** proposal, waiting on the card ([O19](../OPEN.md#o19-rx-9060-xt-16-gb-compatibility-and-amd-switch-plan)).
+- **Status:** **parked, no upgrade available** (2026-11-30, D44). Kept for later; nothing here applies to the current hardware ([O19](../OPEN.md#o19-rx-9060-xt-16-gb-compatibility-and-amd-switch-plan)).
 - **Not logged as decisions.** Every choice here becomes a DECISIONS entry only after the card is installed and measured.
 - **Hardware facts** below were read from this PC on 2026-11-30 (read-only) and from MSI's manual and datasheet.
 

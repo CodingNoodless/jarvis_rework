@@ -301,7 +301,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O19 RX 9060 XT 16 GB: compatibility and AMD switch plan
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit (card, PSU label, display choice), agent (measurements after install) · **Status:** open
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** **parked, no upgrade available** (2026-11-30, D44). The plan doc is kept for later. The deferred 30B runs below move to the first RunPod session (O30)
 - **Plan:** [AMD switch plan](plans/2026-11-30-amd-switch.md). It covers compatibility, the components that move to Vulkan, the STT engine change (whisper.cpp), and the benchmarks to re-run for the single-card and two-card setups.
 - **Facts:**
   - **Board:** MSI MPG B550 GAMING EDGE WIFI (MS-7C91).
@@ -454,19 +454,23 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O30 Approve the one-session RTX 4090 rental
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (plan; nothing rented)
-- **Plan:** [one-session rental plan](plans/2026-11-30-lora-rental.md). Evidence: [report](benchmarks/2026-11-30-persona-v03-qlora.md), [session 2026-11-30-04](sessions/2026-11-30-04.md)
-- **Why:**
-  - D43's 2060 smoke test fits only at sequence 512 (274 tok/s). Real examples need ~2048: 8.4 GB reserved on a 6 GB card, 120 tok/s, ~26–32 h for 3 epochs.
-  - The 30B judge was stopped by the memory reaper twice (O27).
-- **The session:** one pod, five jobs:
-  1. judge the three local sweeps (O27)
-  2. ~4,000 prompts
-  3. replies from the huihui 30B-A3B-2507 abliterated generator
-  4. filtering by the D40 judge (rubric v2) plus the detectors
-  5. bf16 LoRA training and GGUF conversion; outputs downloaded, the pod terminated
-- **Cost:** ~4–4.5 h. About $3.10 on Secure Cloud ($0.69/h) or $1.55 on Community ($0.34/h); worst case under $7. Hard cap: $15 prepaid, auto-reload off.
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (pipeline built and dry-run; nothing rented; waiting on "go")
+- **Plan:** [RunPod session 1 plan](plans/2026-11-30-lora-rental.md). Evidence: [report](benchmarks/2026-11-30-persona-v03-qlora.md), [session 2026-11-30-04](sessions/2026-11-30-04.md), [session 2026-11-30-05](sessions/2026-11-30-05.md)
+- **Account (Rohit, 2026-11-30):**
+  - RunPod is set up. `RUNPOD_API_KEY` is in `.env`.
+  - **$10 prepaid, auto-reload off.**
+  - Rule: if the cost check estimates a session would push total spend over **$9**, stop and ask. The key is never printed or logged.
+  - Don't rent until Rohit says go.
+- **Session 1 (~3.5–3.8 h, under the 4 h limit):**
+  1. O27 judge of three local sweeps.
+  2. The D27 30B rerun (D44, if time).
+  3. ~4,000 prompts and replies from the alternative 30B.
+  4. The alternative 30B rerun (if time).
+  5. The judge filter with a 5% holdout.
+  6. bf16 LoRA training and GGUF conversion.
+- **Drop rules** are built into `scripts/train/pod_run.sh`.
+- **Cost check (read-only, 2026-11-30):** balance $10.00, nothing running. 4 h Secure Cloud estimates **$2.83**: go.
+- **Dry run:** every step ran on the 2060 at toy size. It caught the Qwen3 empty-think-wrapper training bug and the legacy GraphQL 401, both fixed.
 - **Decisions needed:**
-  1. Rent (and which tier).
-  2. You open the account, add credit and start the pod, or give an API key in `.env`.
-  3. OK to write and dry-run the pipeline scripts locally first (a branch, nothing rented).
+  1. Go (tier: Secure recommended).
+  2. You start the pod in the console and send the SSH address, or I start it with the API (needs `pods:write`).
