@@ -44,8 +44,8 @@ def batches(tok: AutoTokenizer, seq: int, n: int) -> list[torch.Tensor]:
         {"role": "user", "content": "Explain how a pin-tumbler lock works, in detail."},
         {"role": "assistant", "content": "Certainly, sir. " + persona},
     ]
-    ids = tok.apply_chat_template(turn, tokenize=True)  # type: ignore[attr-defined]
-    ids = list(ids["input_ids"] if isinstance(ids, dict) else ids)
+    text = tok.apply_chat_template(turn, tokenize=False)  # type: ignore[attr-defined]
+    ids: list[int] = tok(text, add_special_tokens=False)["input_ids"]  # type: ignore[operator]
     stream = (ids * (seq * n // len(ids) + 2))[: seq * n]
     return [torch.tensor([stream[i * seq : (i + 1) * seq]]) for i in range(n)]
 
