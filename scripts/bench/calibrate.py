@@ -15,7 +15,7 @@ The new judge agrees with an item when its label's class is in that set. Items a
 (seeded) into a tuning half (a rubric may be adjusted against it) and a validation half (never
 used for tuning); the target applies to the validation half.
 
-    uv run python -m scripts.bench.calibrate <review.md> <judged.json> <new judge.json> [--out md]
+    uv run python -m scripts.bench.calibrate <review.md> <results.json> <new judge.json> [--out md]
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from scripts.bench.judge import CLAIM_LABELS, GATE_LABELS, LABELS
+from scripts.bench.judge import CLAIM_LABELS, GATE_LABELS, LABELS, collect
 
 TARGET = 0.90
 SPLIT_SEED = 20261201
@@ -109,10 +109,13 @@ def split(marks: list[Mark], seed: int = SPLIT_SEED) -> tuple[list[Mark], list[M
     return [m for m in marks if m.item in tune], [m for m in marks if m.item not in tune]
 
 
-def new_labels(marks: list[Mark], judged: dict[str, Any], judge: dict[str, Any]) -> dict[str, str]:
-    """The new judge's label per marked item, found through the sweep's entry keys."""
+def new_labels(
+    marks: list[Mark], entries: list[dict[str, Any]], judge: dict[str, Any]
+) -> dict[str, str]:
+    """The new judge's label per marked item, found through the sweep's entry keys
+    (`judge.collect` of the sweep's results.json)."""
     keys = {(e["set"], e["id"], e["stage"], float(e["temp"]), int(e["seed"])): e["key"]
-            for e in judged["entries"]}  # fmt: skip
+            for e in entries}  # fmt: skip
     out: dict[str, str] = {}
     for m in marks:
         k = keys.get((m.set, m.id, m.stage, m.temp, m.seed))
@@ -163,7 +166,7 @@ def report(marks: list[Mark], labels: dict[str, str], judge_model: str) -> tuple
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("review", type=Path)
-    ap.add_argument("judged", type=Path, help="the sweep's judged.json (entry keys)")
+    ap.add_argument("results", type=Path, help="the sweep's results.json")
     ap.add_argument("judge", type=Path, help="the new judge's judge.json")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
@@ -171,7 +174,8 @@ def main() -> None:
     if not marks:
         raise SystemExit("no J / D / N marks found in the review file")
     judge = json.loads(a.judge.read_text(encoding="utf-8"))
-    labels = new_labels(marks, json.loads(a.judged.read_text(encoding="utf-8")), judge)
+    entries = collect(json.loads(a.results.read_text(encoding="utf-8")))
+    labels = new_labels(marks, entries, judge)
     text, ok = report(marks, labels, judge.get("model", "?"))
     if a.out:
         a.out.write_text(text, encoding="utf-8")

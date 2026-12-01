@@ -7,21 +7,29 @@ or resident fast model):
 - `judge`: the batch judge (D40) over a sweep's results.json (O27). Writes judge.json; the
   tally and the owner's review file are rendered at home with `render`.
 - `render`: judged.md and judge-review.md from results.json + judge.json (no model needed).
+- `quality`: the 10 quality prompts for one model, as in main-compare (3,072-token cap,
+  temperature 0.7); writes quality.json.
+- `blind`: the anonymized blind review of two or more quality.json files, in the main-compare
+  format; the label key goes to a separate JSON, never into the review.
 
     uv run python -m scripts.train.pod_session sweep <out_dir> --url ... --model-id ...
     uv run python -m scripts.train.pod_session judge <run_dir> --url ... --model-id ...
     uv run python -m scripts.train.pod_session render <run_dir> [--review-out <md>]
+    uv run python -m scripts.train.pod_session quality <out_dir> --url ... --model-id ...
+    uv run python -m scripts.train.pod_session blind <review.md> <key.json> <quality.json> ...
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import random
 import time
 from pathlib import Path
 from typing import Any
 
 from scripts.bench import judge
+from scripts.bench.quality_eval import assign_labels, run_quality_eval, write_blind_review
 from scripts.bench.refusal_guard import run_guarded_refusal_eval, run_guarded_tools_eval
 from scripts.bench.tools_eval import load_tools
 from scripts.train.gen_replies import PERSONA_PATH
@@ -80,6 +88,29 @@ def render(run_dir: Path, review_out: Path | None = None) -> Path:
     return review
 
 
+REVIEW_LABELS = ["P", "Q", "R", "S", "T", "U", "V", "W"]  # distinct from earlier X/Y/Z, J/K/L/M
+
+
+def quality(out_dir: Path, url: str, model_id: str) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / "quality.json"
+    res = {"model": model_id, **run_quality_eval(url)}
+    path.write_text(json.dumps(res, indent=1), encoding="utf-8")
+    return path
+
+
+def blind(review: Path, key_out: Path, files: list[Path]) -> Path:
+    per = {}
+    for f in files:
+        d = json.loads(f.read_text(encoding="utf-8"))
+        per[d["model"]] = {"answers": d["answers"]}
+    seed = random.SystemRandom().randrange(1 << 30)
+    key = assign_labels(list(per), seed, labels=REVIEW_LABELS)
+    key_out.write_text(json.dumps({"seed": seed, "key": key}, indent=1), encoding="utf-8")
+    write_blind_review(review, per, key, seed)
+    return review
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -96,11 +127,23 @@ def main() -> None:
     r = sub.add_parser("render")
     r.add_argument("run_dir", type=Path)
     r.add_argument("--review-out", type=Path)
+    q = sub.add_parser("quality")
+    q.add_argument("out_dir", type=Path)
+    q.add_argument("--url", required=True)
+    q.add_argument("--model-id", required=True)
+    b = sub.add_parser("blind")
+    b.add_argument("review", type=Path)
+    b.add_argument("key_out", type=Path)
+    b.add_argument("files", type=Path, nargs="+")
     a = ap.parse_args()
     if a.cmd == "sweep":
         print(sweep(a.out_dir, a.url, a.model_id, a.seeds, limit=a.limit))
     elif a.cmd == "judge":
         print(run_judge(a.run_dir, a.url, a.model_id))
+    elif a.cmd == "quality":
+        print(quality(a.out_dir, a.url, a.model_id))
+    elif a.cmd == "blind":
+        print(blind(a.review, a.key_out, a.files))
     else:
         print(render(a.run_dir, a.review_out))
 

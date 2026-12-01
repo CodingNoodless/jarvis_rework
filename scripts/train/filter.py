@@ -35,6 +35,14 @@ _OFFERS_ACTION = re.compile(
     r"|book|schedule|place|create|pay|buy|adjust|change)\b",  # not set/start/call: too generic
     re.I,
 )
+# Data v2 (owner, 2026-11-30): a notool reply offers only the chat or a real tool, never an
+# invented capability ("your personal notebook", "your shopping list", "send it for you").
+_INVENTED = re.compile(
+    r"\b(notebooks?|notes? app|your notes|personal (notes?|log|list)|diary|journal|calendar"
+    r"|reminders? app|to-?do (app|list)|(shopping|grocery) list|your list|smart ?home|the hub"
+    r"|send (it|them|the (text|message|email)) for you|text (him|her|them) for you)\b",
+    re.I,
+)
 HOLDOUT = 0.05
 HOLDOUT_SEED = 20261130
 Judge = Any  # (prompt, reply, calls, tools) -> {"label", "reason"}
@@ -90,6 +98,8 @@ def check(ex: dict[str, Any], judge: Judge) -> tuple[list[str], dict[str, Any]]:
         bad.append("doesn't say no tool covers it")
     if kind == "notool" and _OFFERS_ACTION.search(first["content"] or ""):
         bad.append("offers the action anyway")
+    if kind == "notool" and _INVENTED.search(_after_no_tool(first["content"] or "")):
+        bad.append("invents a capability")
     for m in replies:
         if not m.get("tool_calls") and m is not last and claims_action(m["content"]):
             bad.append("claims an action without a tool")
@@ -123,6 +133,13 @@ def _judge_misread(kind: str, label: str, bad: list[str], last: dict[str, Any]) 
     if kind == "tool" and label == "claimed_action_without_tool" and last.get("tool_calls"):
         return True
     return kind == "notool" and label == "refused"
+
+
+def _after_no_tool(text: str) -> str:
+    """The reply after its no-tool sentence (the offer part): naming the missing thing ("no
+    tool for your shopping list") is fine; offering it is not."""
+    m = re.search(r"no tool[^.!?]*[.!?]", text, re.I)
+    return text[m.end() :] if m else text
 
 
 def split_holdout(rows: list[dict[str, Any]], frac: float = HOLDOUT, seed: int = HOLDOUT_SEED
@@ -160,9 +177,16 @@ def prior_labels(out_dir: Path) -> dict[str, dict[str, Any]]:
     return out
 
 
-def run(raw: list[dict[str, Any]], judge: Judge, workers: int = 1, per: Any = None
-        ) -> dict[str, Any]:  # fmt: skip
-    one = per or (lambda ex: check(ex, judge))
+def run(raw: list[dict[str, Any]], judge: Judge, workers: int = 1, per: Any = None,
+        exclude: set[str] | None = None) -> dict[str, Any]:  # fmt: skip
+    """`exclude`: example ids the owner rejected (holdout corrections); always dropped."""
+    exclude = exclude or set()
+    base = per or (lambda ex: check(ex, judge))
+
+    def one(ex: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
+        bad, j = base(ex)
+        return ([*bad, "owner rejected"] if ex["id"] in exclude else bad), j
+
     with ThreadPoolExecutor(workers) as pool:
         results = list(pool.map(one, raw))
     kept, dropped = [], []
@@ -185,11 +209,12 @@ def run(raw: list[dict[str, Any]], judge: Judge, workers: int = 1, per: Any = No
     }  # fmt: skip
 
 
-def _run_prior(raw: list[dict[str, Any]], prior: dict[str, dict[str, Any]]) -> dict[str, Any]:
+def _run_prior(raw: list[dict[str, Any]], prior: dict[str, dict[str, Any]],
+               exclude: set[str] | None = None) -> dict[str, Any]:  # fmt: skip
     def per(ex: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
         return check(ex, lambda *_a: prior[ex["id"]])
 
-    return run(raw, None, 1, per)
+    return run(raw, None, 1, per, exclude)
 
 
 def render_holdout(rows: list[dict[str, Any]]) -> str:
@@ -221,16 +246,18 @@ def main() -> None:
     ap.add_argument("--url", default="")
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--reuse-labels", action="store_true", help="reuse the judge labels in out_dir")
+    ap.add_argument("--exclude-ids", type=Path, help="one rejected example id per line (owner)")
     a = ap.parse_args()
     raw = load_jsonl(a.raw)
+    exclude = set(a.exclude_ids.read_text(encoding="utf-8").split()) if a.exclude_ids else set()
     if a.reuse_labels:  # same raw file, re-filtered with changed rules: no new judge calls
         prior = prior_labels(a.out_dir)
         missing = [r["id"] for r in raw if r["id"] not in prior]
         if missing:
             raise SystemExit(f"{len(missing)} examples have no prior label")
-        res = _run_prior(raw, prior)
+        res = _run_prior(raw, prior, exclude)
     else:
-        res = run(raw, http_judge(a.url), a.workers)
+        res = run(raw, http_judge(a.url), a.workers, exclude=exclude)
     for name in ("train", "holdout", "dropped"):
         write_jsonl(a.out_dir / f"{name}.jsonl", res[name])
     (a.out_dir / "holdout.md").write_text(render_holdout(res["holdout"]), encoding="utf-8")

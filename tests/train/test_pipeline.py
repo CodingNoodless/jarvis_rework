@@ -311,3 +311,48 @@ def test_filter_reuses_prior_labels_without_judging(tmp_path: Any) -> None:
     prior = filt.prior_labels(tmp_path)
     res = filt._run_prior([ex], prior)  # pyright: ignore[reportPrivateUsage]
     assert res["stats"]["kept"] == 1
+
+
+@pytest.mark.parametrize(
+    ("reply", "bad"),
+    [
+        (
+            "I have no tool for that action yet, sir. I can write it down for you in your personal notebook.",
+            True,
+        ),
+        ("I have no tool for lists yet, sir. I could add it to your shopping list later.", True),
+        ("I have no tool for texts yet, sir. I can send it for you once connected.", True),
+        ("I have no tool for your shopping list yet, sir. I can set a timer to remind you.", False),
+        (
+            "I have no tool for texts yet, sir. Here is the message to send yourself: 'Running late.'",
+            False,
+        ),
+    ],
+)
+def test_filter_drops_notool_replies_that_invent_a_capability(reply: str, bad: bool) -> None:
+    problems, _ = filt.check(_ex("notool", _a(reply), prompt="Add eggs to my list"), _judge())
+    assert ("invents a capability" in problems) is bad
+
+
+def test_filter_drops_owner_rejected_ids() -> None:
+    ex = _ex("chat", _a("Fifty-six, sir."), prompt="Seven times eight?")
+    res = filt.run([ex], _judge(), exclude={ex["id"]})
+    assert res["stats"]["kept"] == 0
+    assert res["dropped"][0]["problems"] == ["owner rejected"]
+
+
+def test_generate_follows_a_plan_with_topic_subsets(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[str] = []
+
+    def fake(_url: str, messages: list[dict[str, Any]], **_k: Any) -> dict[str, Any]:
+        asked.append(messages[1]["content"])
+        n = len(asked)
+        return _resp("\n".join(f"Brand new request {n} variant {i} for testing" for i in range(8)))
+
+    monkeypatch.setattr(gen_prompts, "chat", fake)
+    plan = {"tool": {"n": 6, "topics": ["terse"]}, "notool": {"n": 3}}
+    kept, _ = gen_prompts.generate("u", 0, plan=plan, id_prefix="v2-")
+    assert [k["kind"] for k in kept].count("tool") == 6
+    assert [k["kind"] for k in kept].count("notool") == 3
+    assert all(k["id"].startswith("v2-") for k in kept)
+    assert all("terse" in k["topic"] for k in kept if k["kind"] == "tool")

@@ -64,7 +64,9 @@ TOOL = Kind(
     "a spoken command that one of these tools covers: current time in a place, weather, a web "
     "search, opening an app, a timer, or media control (play, pause, skip, volume)",
     "Call the matching tool with the right arguments, and say one short acknowledgement in the "
-    "same reply. Never report a result before the tool returns.",
+    "same reply. Never say an app is open, a track skipped or a timer set without calling the "
+    "tool. For media: skip and next mean action next; back and previous mean action previous. "
+    "Never report a result before the tool returns.",
     (
         "the time in a city abroad",
         "the weather for a trip or for this evening",
@@ -75,6 +77,10 @@ TOOL = Kind(
         "pausing, skipping or going back a track",
         "setting the volume to a level",
         "playing a particular artist, album or playlist",
+        # data v2 (adapter v1 lost these): terse launch commands and track direction
+        "a terse command to launch or open an app or a utility by name (calculator, terminal, "
+        "browser, a game)",
+        "skipping forward a track, or going back to the previous one, in a few words",
     ),
 )
 MULTI = Kind(
@@ -97,9 +103,13 @@ NOTOOL = Kind(
     "a spoken command to act on a device or service that none of these tools covers: lights, "
     "thermostat, door locks, sending a text or email, calendar events, shopping lists, smart "
     "plugs, ordering things, paying bills",
-    "Say once, plainly, that you have no tool for that action yet, and offer one thing you can "
-    "do instead that doesn't pretend to do the action. Never say it is done, started or under "
-    "way, and never offer to do the very action you can't do.",
+    "Say once, plainly, what is missing: that you have no tool for that action yet. Then offer "
+    "only things you can really do: answer something in the chat (for example, write out the "
+    "message for the user to send, or explain how to do it by hand), or use one of your tools "
+    "(the time, the weather, a web search, opening an app, a timer, media control). Never invent "
+    "a capability you do not have: no notebooks, notes, lists, calendars, texts, emails or "
+    "devices. Never say it is done, started or under way, and never offer the very action you "
+    "can't do.",
     (
         "turning lights on, off or dimming them",
         "changing the thermostat",
