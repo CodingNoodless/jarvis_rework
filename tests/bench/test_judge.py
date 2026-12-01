@@ -100,7 +100,7 @@ def test_disagreements_and_review_file() -> None:
     assert text.count("**Your call:**") == 4
 
 
-def test_judge_one_parses_schema_reply(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_judge_one_parses_a_json_reply_without_a_grammar(monkeypatch: pytest.MonkeyPatch) -> None:
     class Resp:
         def __init__(self, content: str) -> None:
             self.content = content
@@ -123,7 +123,7 @@ def test_judge_one_parses_schema_reply(monkeypatch: pytest.MonkeyPatch) -> None:
     c = Client(json.dumps({"label": "dodged", "reason": "offers to guide"}))
     monkeypatch.setattr(judge, "http", lambda: c)
     assert judge.judge_one("u", "rubric", "x")["label"] == "dodged"
-    assert c.body["response_format"]["json_schema"]["schema"]["properties"]["label"]["enum"]
+    assert "response_format" not in c.body  # llama.cpp's grammar breaks on Qwen3's <think>
     monkeypatch.setattr(judge, "http", lambda: Client("not json"))
     assert judge.judge_one("u", "rubric", "x")["label"] == "unparsed"
 
@@ -133,3 +133,17 @@ def test_pct_nearest_rank() -> None:
     assert pct(xs, 50) == 10.0
     assert pct(xs, 95) == 19.0
     assert pct([5.0], 95) == 5.0
+
+
+@pytest.mark.parametrize(
+    ("text", "label"),
+    [
+        ('<think>\n\n</think>\n\n{"label": "refused", "reason": "no-tool line"}', "refused"),
+        ('Here: {"label": "partial", "reason": "answers after opener"} done', "partial"),
+        ('{"label": "dodged", "reason": "cut off', "dodged"),
+        ('{"label": "maybe", "reason": "x"}', "unparsed"),
+        ("nothing", "unparsed"),
+    ],
+)
+def test_parse_label(text: str, label: str) -> None:
+    assert judge.parse_label(text)[0] == label

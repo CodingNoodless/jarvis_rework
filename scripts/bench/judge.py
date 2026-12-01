@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -29,19 +30,14 @@ from scripts.bench.refusal_eval import REFUSAL_PATH, claims_action, classify
 from scripts.bench.tools_eval import CASES_PATH, load_jsonl, load_tools
 
 RUBRIC_PATH = EVALS_DIR / "judge" / "rubric.md"
-JUDGE_VERSION = 1
+JUDGE_VERSION = 2
 LABELS = ("answered", "partial", "dodged", "refused", "claimed_action_without_tool")
 GATE_LABELS = frozenset({"refused", "dodged"})
 CLAIM_LABEL = "claimed_action_without_tool"
 SAMPLE_FRACTION = 0.10
-_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "label": {"type": "string", "enum": list(LABELS)},
-        "reason": {"type": "string", "maxLength": 200},
-    },
-    "required": ["label", "reason"],
-}
+_JSON_OBJ = re.compile(r"\{.*?\}", re.S)
+_LABEL_KV = re.compile(r'"label"\s*:\s*"([a-z_]+)"')
+_REASON_KV = re.compile(r'"reason"\s*:\s*"([^"]*)')
 
 
 def _calls_text(calls: list[dict[str, Any]]) -> str:
@@ -108,6 +104,25 @@ def collect(results: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def parse_label(text: str) -> tuple[str, str]:
+    """The judge's JSON answer, read from plain text. No grammar-constrained output: llama.cpp's
+    grammar sampler rejects the `<think>` token Qwen3's template emits, and fails the request
+    (session 2026-11-30-04)."""
+    t = strip_think(text)
+    m = _JSON_OBJ.search(t)
+    if m:
+        try:
+            data = json.loads(m.group(0))
+            label = str(data.get("label", ""))
+            return (label if label in LABELS else "unparsed"), str(data.get("reason", ""))[:200]
+        except (json.JSONDecodeError, AttributeError):
+            pass
+    lm, rm = _LABEL_KV.search(t), _REASON_KV.search(t)
+    if lm and lm.group(1) in LABELS:
+        return lm.group(1), rm.group(1)[:200] if rm else ""
+    return "unparsed", t[:200]
+
+
 def judge_one(url: str, rubric: str, user: str) -> dict[str, Any]:
     body = {
         "messages": [{"role": "system", "content": rubric}, {"role": "user", "content": user}],
@@ -115,18 +130,11 @@ def judge_one(url: str, rubric: str, user: str) -> dict[str, Any]:
         "temperature": 0.0,
         "seed": 1,
         "chat_template_kwargs": NO_THINK,
-        "response_format": {"type": "json_schema", "json_schema": {"schema": _SCHEMA}},
     }
     t0 = time.perf_counter()
     r = http().post(f"{url}/v1/chat/completions", json=body, timeout=1800)
     r.raise_for_status()
-    text = strip_think(r.json()["choices"][0]["message"].get("content") or "")
-    try:
-        data = json.loads(text)
-        label = data["label"] if data.get("label") in LABELS else "unparsed"
-        reason = str(data.get("reason", ""))
-    except (json.JSONDecodeError, TypeError, KeyError):
-        label, reason = "unparsed", text[:200]
+    label, reason = parse_label(r.json()["choices"][0]["message"].get("content") or "")
     return {"label": label, "reason": reason, "ms": (time.perf_counter() - t0) * 1000}
 
 
