@@ -1,4 +1,13 @@
-"""Which characters of a rendered chat the model is trained on: only JARVIS's own turns.
+"""Training samples rendered exactly as the fast model serves them, with loss on JARVIS's reply
+only.
+
+One sample per assistant turn: the prompt as llama-server renders it at that point (history and
+generation prompt, thinking off) followed by the reply the model should generate. The Qwen3
+template (embedded in the GGUF and in the base repo alike) renders a *final* assistant turn with
+an empty `<think>\\n\\n</think>\\n\\n` wrapper that the served model never generates (the
+generation prompt ends at `assistant\\n` and replies start directly), and drops that wrapper
+from turns in the history. So the wrapper is removed from the target; otherwise the LoRA would
+teach the model to emit empty think blocks.
 
 Torch-free, so it is unit-tested in the main venv; `train_lora.py` uses it in the training venv.
 """
@@ -8,40 +17,34 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-# render(messages, add_generation_prompt) -> the chat template's text
+# render(messages, add_generation_prompt) -> the chat template's text, thinking off
 Render = Callable[[list[dict[str, Any]], bool], str]
+EMPTY_THINK = "<think>\n\n</think>\n\n"
+END_OF_TURN = "<|im_end|>"
 
 
-def assistant_spans(
-    messages: list[dict[str, Any]], render: Render
-) -> tuple[str, list[tuple[int, int]]]:
-    """The full rendered text and the (start, end) character span of every assistant turn: from
-    the end of the generation prompt before it to the end of its own rendering (the end-of-turn
-    token included, so the model learns to stop). Raises if the template doesn't render
-    prefixes consistently, since the spans would then be wrong."""
-    full = render(messages, False)
-    spans: list[tuple[int, int]] = []
+def turn_samples(messages: list[dict[str, Any]], render: Render) -> list[tuple[str, int, int]]:
+    """(text, start, end) per assistant turn: `text[start:end]` is the reply the model must
+    generate, through its end-of-turn token. Raises if the template doesn't render the prompt
+    as a prefix of the turn, since the sample would then not match serving."""
+    out: list[tuple[str, int, int]] = []
     for i, m in enumerate(messages):
         if m["role"] != "assistant":
             continue
-        before = render(messages[:i], True)
+        prompt = render(messages[:i], True)
         through = render(messages[: i + 1], False)
-        if (
-            not full.startswith(before)
-            or not full.startswith(through)
-            or len(through) <= len(before)
-        ):
+        if not through.startswith(prompt):
             raise ValueError(f"chat template is not prefix-stable at message {i}")
-        spans.append((len(before), len(through)))
-    return full, spans
-
-
-def label_mask(offsets: list[tuple[int, int]], spans: list[tuple[int, int]]) -> list[bool]:
-    """Per token (from a tokenizer's offset mapping): True if the token lies inside a span."""
-    out: list[bool] = []
-    j = 0
-    for s, e in offsets:
-        while j < len(spans) and spans[j][1] <= s:
-            j += 1
-        out.append(j < len(spans) and spans[j][0] <= s and e <= spans[j][1] and e > s)
+        reply = through[len(prompt) :]
+        reply = reply.removeprefix(EMPTY_THINK)
+        cut = reply.find(END_OF_TURN)
+        reply = reply[: cut + len(END_OF_TURN)] if cut >= 0 else reply.rstrip()
+        if not reply.strip():
+            raise ValueError(f"empty reply at message {i}")
+        out.append((prompt + reply, len(prompt), len(prompt) + len(reply)))
     return out
+
+
+def label_mask(offsets: list[tuple[int, int]], start: int, end: int) -> list[bool]:
+    """Per token (from a tokenizer's offset mapping): True if the token lies in [start, end)."""
+    return [start <= s and e <= end and e > s for s, e in offsets]

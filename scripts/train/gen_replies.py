@@ -54,12 +54,12 @@ def fake_result(name: str, arguments: str, rng: random.Random) -> str:
         h, m = rng.randrange(24), rng.randrange(60)
         return json.dumps({"timezone": args.get("timezone", "local"), "time": f"{h:02d}:{m:02d}"})
     if name == "get_weather":
+        options = [("light rain", 80), ("clear", 0), ("overcast", 20), ("showers", 60),
+                   ("sunny spells", 10), ("windy", 30)]  # fmt: skip
+        summary, rain = rng.choice(options)
         return json.dumps({"location": args.get("location", "here"),
-                           "when": args.get("when", "now"),
-                           "summary": rng.choice(["light rain", "clear", "overcast", "showers",
-                                                  "sunny spells", "windy"]),
-                           "temp_c": rng.randrange(-5, 33),
-                           "rain_chance_pct": rng.randrange(0, 100, 10)})  # fmt: skip
+                           "when": args.get("when", "now"), "summary": summary,
+                           "temp_c": rng.randrange(-5, 33), "rain_chance_pct": rain})  # fmt: skip
     if name == "web_search":
         q = args.get("query", "")
         return json.dumps({"query": q, "results": [

@@ -11,10 +11,10 @@ import pytest
 
 from scripts.bench.tools_eval import load_jsonl, load_tools
 from scripts.train import filter as filt
-from scripts.train import gen_prompts, gen_replies, pod_cost
+from scripts.train import gen_prompts, gen_replies, pack_bundle, pod_cost
 from scripts.train.mix import KINDS, counts
 from scripts.train.overlap import EVAL_FILES, eval_index
-from scripts.train.spans import assistant_spans, label_mask
+from scripts.train.spans import EMPTY_THINK, label_mask, turn_samples
 
 TOOLS = load_tools()
 
@@ -176,30 +176,34 @@ def test_holdout_is_five_percent_per_kind_and_disjoint() -> None:
 
 
 def _render(msgs: list[dict[str, Any]], gen: bool) -> str:
-    out = "".join(f"<|{m['role']}|>{m['content']}<|end|>" for m in msgs)
-    return out + ("<|assistant|>" if gen else "")
+    """Like the Qwen3 template: the last assistant turn gets an empty think wrapper."""
+    parts = []
+    for i, m in enumerate(msgs):
+        wrap = EMPTY_THINK if m["role"] == "assistant" and i == len(msgs) - 1 else ""
+        parts.append(f"<|im_start|>{m['role']}\n{wrap}{m['content']}<|im_end|>\n")
+    return "".join(parts) + ("<|im_start|>assistant\n" if gen else "")
 
 
-def test_spans_cover_only_assistant_turns() -> None:
+def test_turn_samples_match_serving_and_drop_the_think_wrapper() -> None:
     msgs = [{"role": "system", "content": "S"}, {"role": "user", "content": "hi"},
             {"role": "assistant", "content": "Good evening."},
             {"role": "user", "content": "x"}, {"role": "assistant", "content": "Y"}]  # fmt: skip
-    full, spans = assistant_spans(msgs, _render)
-    assert [full[s:e] for s, e in spans] == ["Good evening.<|end|>", "Y<|end|>"]
-    offsets = [(i, i + 1) for i in range(len(full))]
-    mask = label_mask(offsets, spans)
-    assert (
-        "".join(c for c, m in zip(full, mask, strict=True) if m) == "Good evening.<|end|>Y<|end|>"
-    )
+    samples = turn_samples(msgs, _render)
+    assert [t[s:e] for t, s, e in samples] == ["Good evening.<|im_end|>", "Y<|im_end|>"]
+    text, s, e = samples[1]
+    assert text[:s] == _render(msgs[:4], True)  # the prompt exactly as served
+    assert "<think>" not in text
+    mask = label_mask([(i, i + 1) for i in range(len(text))], s, e)
+    assert "".join(c for c, m in zip(text, mask, strict=True) if m) == "Y<|im_end|>"
 
 
-def test_spans_refuse_a_template_that_is_not_prefix_stable() -> None:
+def test_turn_samples_refuse_a_template_that_is_not_prefix_stable() -> None:
     def bad(msgs: list[dict[str, Any]], gen: bool) -> str:
         return f"{len(msgs)}" + _render(msgs, gen)
 
     with pytest.raises(ValueError, match="prefix-stable"):
-        assistant_spans([{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}],
-                        bad)  # fmt: skip
+        turn_samples([{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}],
+                     bad)  # fmt: skip
 
 
 def test_cost_check_stops_over_the_line() -> None:
@@ -234,3 +238,20 @@ def test_cost_check_never_prints_the_key(
     assert pod_cost.main(failing) == 1
     out = capsys.readouterr()
     assert secret not in out.out + out.err
+
+
+@pytest.mark.parametrize(
+    ("name", "bad"),
+    [
+        ("evals/hidden/set.jsonl", True),
+        (".env", True),
+        ("CLAUDE.md", True),
+        (".claude/settings.json", True),
+        ("models/x.gguf", True),
+        (".env.example", False),
+        ("evals/refusal/starter.jsonl", False),
+        ("scripts/train/pod_run.sh", False),
+    ],
+)
+def test_bundle_never_packs_forbidden_files(name: str, bad: bool) -> None:
+    assert pack_bundle.forbidden(name) is bad

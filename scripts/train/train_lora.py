@@ -25,25 +25,33 @@ from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.train.spans import assistant_spans, label_mask
+from scripts.train.spans import label_mask, turn_samples
 
 DATA = Path(os.environ.get("JARVIS_DATA_DIR", r"D:\jarvis-data"))
 BASE = DATA / "training" / "base" / "huihui-qwen3-4b-instruct-2507-abliterated"
 TARGETS = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 
 
-def encode(tok: Any, ex: dict[str, Any], seq: int) -> dict[str, list[int]] | None:
-    def render(msgs: list[dict[str, Any]], gen: bool) -> str:
-        return tok.apply_chat_template(msgs, tools=ex["tools"], tokenize=False,
-                                       add_generation_prompt=gen)  # fmt: skip
+def encode(tok: Any, ex: dict[str, Any], seq: int) -> list[dict[str, list[int]]] | None:
+    """One sample per assistant turn, as served (spans.py); None if any is longer than `seq`
+    (never truncate: a cut example teaches a cut reply)."""
 
-    text, spans = assistant_spans(ex["messages"], render)
-    enc = tok(text, add_special_tokens=False, return_offsets_mapping=True)
-    if len(enc["input_ids"]) > seq:
-        return None  # never truncate: a cut example teaches a cut reply
-    mask = label_mask(enc["offset_mapping"], spans)
-    ids = enc["input_ids"]
-    return {"input_ids": ids, "labels": [t if m else -100 for t, m in zip(ids, mask, strict=True)]}
+    def render(msgs: list[dict[str, Any]], gen: bool) -> str:
+        return tok.apply_chat_template(
+            msgs, tools=ex["tools"], tokenize=False, add_generation_prompt=gen,
+            enable_thinking=False,
+        )  # fmt: skip
+
+    out: list[dict[str, list[int]]] = []
+    for text, start, end in turn_samples(ex["messages"], render):
+        enc = tok(text, add_special_tokens=False, return_offsets_mapping=True)
+        if len(enc["input_ids"]) > seq:
+            return None
+        mask = label_mask(enc["offset_mapping"], start, end)
+        ids = enc["input_ids"]
+        labels = [t if m else -100 for t, m in zip(ids, mask, strict=True)]
+        out.append({"input_ids": ids, "labels": labels})
+    return out
 
 
 def main() -> None:
@@ -67,13 +75,13 @@ def main() -> None:
     rows = [json.loads(line) for line in a.data.read_text(encoding="utf-8").splitlines() if line]
     data, too_long = [], 0
     for ex in rows:
-        e = encode(tok, ex, a.seq)
-        if e is None:
+        es = encode(tok, ex, a.seq)
+        if es is None:
             too_long += 1
-        elif any(x != -100 for x in e["labels"]):
-            data.append(e)
+            continue
+        data += [e for e in es if any(x != -100 for x in e["labels"])]
     lens = sorted(len(e["input_ids"]) for e in data)
-    print(json.dumps({"examples": len(data), "too_long": too_long,
+    print(json.dumps({"examples": len(rows) - too_long, "samples": len(data), "too_long": too_long,
                       "tokens": sum(lens), "len_p50": lens[len(lens) // 2] if lens else 0,
                       "len_max": lens[-1] if lens else 0}), flush=True)  # fmt: skip
 

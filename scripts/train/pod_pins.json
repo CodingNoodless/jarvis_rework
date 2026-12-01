@@ -1,0 +1,31 @@
+{
+  "llama_cpp_tag": "b12843",
+  "llama_cpp_src_sha256": "7400117b8e44eccdbf3ddad5fbeb7456c65c9e6a8f76eecc4c7d01a62871498a",
+  "gguf": {
+    "qwen3-30b-a3b-abliterated": {
+      "repo": "mradermacher/Qwen3-30B-A3B-abliterated-GGUF",
+      "file": "Qwen3-30B-A3B-abliterated.Q4_K_M.gguf",
+      "revision": "5eed9fdfc8dd2a614fa0f344befbb68d9e049978",
+      "sha256": "60549f0232ed856dd0268e006e8f764620ea3eeaac3239ff0843e647dd9ae128",
+      "bytes": 18556686304
+    },
+    "huihui-qwen3-30b-a3b-instruct-2507-abliterated": {
+      "repo": "mradermacher/Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated-GGUF",
+      "file": "Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated.Q4_K_M.gguf",
+      "revision": "2b465901dd60faa77d4ef23d63549930fcec41c2",
+      "sha256": "c83692caa1226fe5747cd6f81ccfc51e6e5fcd390a38c1ae010b6b472a829b40",
+      "bytes": 18556687008
+    },
+    "huihui-qwen3-4b-instruct-2507-abliterated": {
+      "repo": "mradermacher/Huihui-Qwen3-4B-Instruct-2507-abliterated-GGUF",
+      "file": "Huihui-Qwen3-4B-Instruct-2507-abliterated.Q4_K_M.gguf",
+      "revision": "c9e90669eeb205d5af35c28a3e9983fc9293c2ec",
+      "sha256": "b1324e2f1bd2e0610d591f54f93e38d90b187f69d1f215f4cace349eade678d7",
+      "bytes": 2497281312
+    }
+  },
+  "base": {
+    "repo": "huihui-ai/Huihui-Qwen3-4B-Instruct-2507-abliterated",
+    "revision": "c9bd464550d4078c72af0dd22aa18d0437868ce3"
+  }
+}
