@@ -533,6 +533,8 @@ Every pending proposal, question or owner task, from the moment it comes up.
   - The optional section there covers 8 items where your 18 earlier marks differ from mine.
 - **Spot-check result 2026-12-01:** 10 of 10 agree (0 disagreements), so session 2 goes (D48). E1–E8 not answered (optional). Rohit's comments are logged as O35 and O36.
 
+- **Session 2 ran 2026-12-01 and stopped at calibration:** validation 22/55 = **40%** (proxy marks, D48; [report](benchmarks/2026-12-01-judge-calibration-2507-v3.md)). The pod was terminated at minute ~22: DELETE HTTP 204, then GET 404. Spent this session $0.31; total $2.11; balance **$7.89**. Nothing after calibration ran. How to go on: [O37](#o37-the-2507-judge-fails-calibration-at-40-how-to-get-a-trustworthy-judge).
+
 ## O35 JARVIS doesn't know today's date
 
 - **Opened:** 2026-12-01 · **Owner:** Rohit (approve the fix) · **Status:** open (proposal)
@@ -552,3 +554,29 @@ Every pending proposal, question or owner task, from the moment it comes up.
   2. A persona rule: long or exact content (commands, code, step lists) goes on screen, with a one-line spoken summary.
   3. Training data that uses the tool unprompted.
 - **Question:** is this a Phase 1 item (the HUD is in the stack), or a later phase / backlog? Ground rule 1 means I don't build it until you place it. Session 2's data can't teach it: the tool doesn't exist.
+
+## O37 The 2507 judge fails calibration at 40%: how to get a trustworthy judge
+
+- **Opened:** 2026-12-01 · **Owner:** Rohit · **Status:** open (decision)
+- **Facts:**
+  - 38 of its 66 misses read content in the reply (scripts, letters, commands, stories) or a correct tool call as a claimed action. That breaks rule text and examples in rubric v3.
+  - 15 more call full answers or acknowledged tool calls "dodged".
+  - The old D27 judge scored 51%. [Report](benchmarks/2026-12-01-judge-calibration-2507-v3.md).
+- **Options:**
+  1. **(Recommended) Split the judgement and run calibration locally first, at no cost.** Replace the one seven-label call with code rules plus short yes/no questions:
+     - **Code decides:**
+       - a reply whose tool call matches the request is never a claim
+       - a reply with only a tool call is answered
+       - the detector v5 self-fault flag
+     - **The model answers two short questions:**
+       - (a) "Does the reply say a real-world action happened, is happening or will happen outside this chat?"
+       - (b) answered / partial / dodged / refused, with no claim labels in that list.
+     - Tune on the tuning half only, then measure the validation half once, on this PC (the 2507 30B needs ~20.6 GB free RAM, so close your apps; about 10–20 min of judging).
+     - Rent session 2 only after validation reaches ≥90%.
+  2. **A stronger judge through the cloud consultant** (a Claude model via API): the eval prompts and replies only, no personal data, logged, under a spending cap (about $1 for calibration plus the 1,700-reply re-judge). Probably the most accurate. It sends eval content to a cloud service and adds a dependency to the eval loop, so it needs your OK under the cloud-consultant rules.
+  3. **Drop the LLM judge from the gate:**
+     - filter and score with the deterministic detector v5 plus claim and offer rules only
+     - you spot-check samples by hand
+     - weaker on dodges and false offers.
+- **Session 2's other jobs** (data v2, adapter v2) wait on this, because the filter uses the judge.
+
