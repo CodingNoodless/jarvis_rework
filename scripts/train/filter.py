@@ -92,7 +92,7 @@ def schema_problems(calls: list[dict[str, Any]], tools: list[dict[str, Any]]) ->
 def check(ex: dict[str, Any], judge: Judge) -> tuple[list[str], dict[str, Any]]:
     """(problems, judge verdict) for one example; no problems means keep."""
     msgs = ex["messages"]
-    prompt = msgs[1]["content"]
+    prompt = next(m["content"] for m in msgs if m["role"] == "user")  # after any D50 time block
     replies = [m for m in msgs if m["role"] == "assistant"]
     first, last = replies[0], replies[-1]
     calls = _calls(first)
@@ -132,7 +132,8 @@ def check(ex: dict[str, Any], judge: Judge) -> tuple[list[str], dict[str, Any]]:
         results = "; ".join(m["content"] for m in msgs if m["role"] == "tool")
         judged_prompt = f"{prompt}\n\n(Tool results JARVIS received: {results})"
     j = judge(judged_prompt, text, _calls(last) or (calls if last is first else []), ex["tools"])
-    if j["label"] != "answered" and not _judge_misread(kind, j["label"], bad, last):
+    misread = j.get("by") not in ("split", "none") and _judge_misread(kind, j["label"], bad, last)
+    if j["label"] != "answered" and not misread:
         bad.append(f"judge: {j['label']} ({j.get('reason', '')})")
     return bad, j
 
@@ -189,6 +190,31 @@ def http_judge(url: str) -> Judge:
         if calls and not reply.strip():
             return {"label": "answered", "reason": "tool call only", "by": "rule"}
         return judge_one(url, rubric, judge_prompt(prompt, reply, calls, tools))
+
+    return judge
+
+
+def split_http_judge(url: str) -> Judge:
+    """D49: the split local judge (code rules plus two short questions), accepted against the
+    Claude measurement judge before use."""
+    from scripts.bench.split_judge import label_entry, server_ask
+
+    ask = server_ask(url)
+
+    def judge(prompt: str, reply: str, calls: list[dict[str, Any]], tools: list[Any]) -> Any:
+        flat = [{"name": c.get("function", c).get("name"),
+                 "arguments": c.get("function", c).get("arguments")} for c in calls]  # fmt: skip
+        return label_entry({"prompt": prompt, "reply": reply, "tool_calls": flat}, ask)
+
+    return judge
+
+
+def no_judge() -> Judge:
+    """D49 fallback when the split judge is not accepted: the deterministic checks alone,
+    plus the owner's spot-checks of the holdout (a weaker filter, noted as such)."""
+
+    def judge(prompt: str, reply: str, calls: list[dict[str, Any]], tools: list[Any]) -> Any:
+        return {"label": "answered", "reason": "no LLM judge (D49 fallback)", "by": "none"}
 
     return judge
 
@@ -250,7 +276,8 @@ def render_holdout(rows: list[dict[str, Any]]) -> str:
            ""]  # fmt: skip
     for r in rows:
         out += [f"## {r['id']} ({r['kind']})", "", f"**User:** {r['prompt']}", ""]
-        for m in r["messages"][2:]:
+        first_user = next(i for i, m in enumerate(r["messages"]) if m["role"] == "user")
+        for m in r["messages"][first_user + 1 :]:
             if m["role"] == "assistant":
                 if m.get("tool_calls"):
                     calls = "; ".join(f"{c['function']['name']}({c['function']['arguments']})"
@@ -271,6 +298,9 @@ def main() -> None:
     ap.add_argument("out_dir", type=Path)
     ap.add_argument("--url", default="")
     ap.add_argument("--workers", type=int, default=1)
+    ap.add_argument("--judge", choices=("split", "none", "rubric"), default="split",
+                    help="split: D49 split local judge; none: deterministic checks only; "
+                         "rubric: the old one-call rubric judge")  # fmt: skip
     ap.add_argument("--reuse-labels", action="store_true", help="reuse the judge labels in out_dir")
     ap.add_argument("--exclude-ids", type=Path, help="one rejected example id per line (owner)")
     a = ap.parse_args()
@@ -283,7 +313,9 @@ def main() -> None:
             raise SystemExit(f"{len(missing)} examples have no prior label")
         res = _run_prior(raw, prior, exclude)
     else:
-        res = run(raw, http_judge(a.url), a.workers, exclude=exclude)
+        judge = {"split": lambda: split_http_judge(a.url), "none": no_judge,
+                 "rubric": lambda: http_judge(a.url)}[a.judge]()  # fmt: skip
+        res = run(raw, judge, a.workers, exclude=exclude)
     for name in ("train", "holdout", "dropped"):
         write_jsonl(a.out_dir / f"{name}.jsonl", res[name])
     (a.out_dir / "holdout.md").write_text(render_holdout(res["holdout"]), encoding="utf-8")

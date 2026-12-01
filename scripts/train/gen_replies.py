@@ -16,9 +16,11 @@ import argparse
 import json
 import random
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from core.turn_context import with_time_block
 from scripts.bench.config import REPO_ROOT
 from scripts.bench.llm_bench import chat
 from scripts.bench.tools_eval import load_jsonl, load_tools
@@ -31,6 +33,19 @@ TEACHER_HEADER = "## How to handle this request (instructions for this reply onl
 
 def teacher_system(persona: str, kind: str) -> str:
     return f"{persona.rstrip()}\n\n{TEACHER_HEADER}\n\n{KIND_BY_NAME[kind].target}"
+
+
+# D50: served turns carry a date/time block before the user message, so v2 examples do too,
+# with a seeded random moment and zone (the model learns to read it, not one fixed date)
+ZONES = ((-8, "Pacific Standard Time"), (-5, "Eastern Standard Time"), (0, "GMT"),
+         (1, "Central European Standard Time"), (5.5, "India Standard Time"),
+         (9, "Tokyo Standard Time"), (10, "AUS Eastern Standard Time"))  # fmt: skip
+
+
+def random_now(rng: random.Random) -> datetime:
+    hours, name = rng.choice(ZONES)
+    start = datetime(2026, 1, 1, tzinfo=timezone(timedelta(hours=hours), name))
+    return start + timedelta(minutes=rng.randrange(2 * 365 * 24 * 60))
 
 
 def openai_calls(msg: dict[str, Any]) -> list[dict[str, Any]]:
@@ -87,16 +102,23 @@ def _assistant(msg: dict[str, Any]) -> dict[str, Any]:
 
 def reply_for(
     url: str, row: dict[str, Any], persona: str, tools: list[dict[str, Any]], seed: int,
-    max_tokens: int = 700,
+    max_tokens: int = 700, time_block: bool = True,
 ) -> dict[str, Any]:  # fmt: skip
     """One training example: {"messages": [...], "tools": [...]}, plus bookkeeping."""
     rng = random.Random(seed)
+    now = random_now(rng) if time_block else None
     user = {"role": "user", "content": row["prompt"]}
-    teach = [{"role": "system", "content": teacher_system(persona, row["kind"])}, user]
+
+    def turn(system: str) -> list[dict[str, Any]]:
+        msgs = [{"role": "system", "content": system}, user]
+        return with_time_block(msgs, now) if now else msgs
+
+    teach = turn(teacher_system(persona, row["kind"]))
     first = chat(url, teach, tools=tools, max_tokens=max_tokens, temperature=0.7,
                  seed=seed)["choices"][0]["message"]  # fmt: skip
-    msgs: list[dict[str, Any]] = [{"role": "system", "content": persona}, user, _assistant(first)]
-    calls = msgs[-1].get("tool_calls") or []
+    first_reply = _assistant(first)
+    msgs: list[dict[str, Any]] = [*turn(persona), first_reply]
+    calls = first_reply.get("tool_calls") or []
     if row["kind"] == "multi" and calls:
         results = [
             {"role": "tool", "tool_call_id": c["id"],
@@ -104,7 +126,7 @@ def reply_for(
             for c in calls
         ]  # fmt: skip
         msgs += results
-        second = chat(url, [*teach, msgs[2], *results], tools=tools, max_tokens=max_tokens,
+        second = chat(url, [*teach, first_reply, *results], tools=tools, max_tokens=max_tokens,
                       temperature=0.7, seed=seed)["choices"][0]["message"]  # fmt: skip
         msgs.append(_assistant(second))
     return {**row, "messages": msgs, "tools": tools}

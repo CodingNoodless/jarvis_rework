@@ -87,11 +87,34 @@ def test_reply_keeps_only_the_serving_prompt_and_reports_tool_results(
     row = {"id": "multi-0001", "kind": "multi", "topic": "t", "prompt": "Time in Tokyo?"}
     ex = gen_replies.reply_for("u", row, "PERSONA", TOOLS, seed=1)
     roles = [m["role"] for m in ex["messages"]]
-    assert roles == ["system", "user", "assistant", "tool", "assistant"]
+    # D50: a date/time block sits between the persona and the user turn
+    assert roles == ["system", "system", "user", "assistant", "tool", "assistant"]
     assert ex["messages"][0]["content"] == "PERSONA"  # the teacher note is never saved
+    assert ex["messages"][1]["content"].startswith("Now: ")
+    assert seen[0][1] == ex["messages"][1]  # the teacher saw the same moment
     assert gen_replies.TEACHER_HEADER in seen[0][0]["content"]
-    assert ex["messages"][2]["tool_calls"][0]["id"] == ex["messages"][3]["tool_call_id"]
-    assert json.loads(ex["messages"][3]["content"])["timezone"] == "Tokyo"
+    assert ex["messages"][3]["tool_calls"][0]["id"] == ex["messages"][4]["tool_call_id"]
+    assert json.loads(ex["messages"][4]["content"])["timezone"] == "Tokyo"
+    again = gen_replies.reply_for("u", row, "PERSONA", TOOLS, seed=1)
+    assert again["messages"][1] == ex["messages"][1]  # seeded
+    plain = gen_replies.reply_for("u", row, "PERSONA", TOOLS, seed=1, time_block=False)
+    assert [m["role"] for m in plain["messages"]][:3] == ["system", "user", "assistant"]
+
+
+def test_filter_finds_the_prompt_after_a_time_block() -> None:
+    ex = _ex("chat", _a("Good evening, sir."), prompt="Good evening.")
+    ex["messages"].insert(
+        1, {"role": "system", "content": "Now: Tuesday 1 December 2026, 09:41 (GMT, UTC+00:00)."}
+    )
+    seen: list[str] = []
+
+    def judge(prompt: str, *_a: Any) -> dict[str, Any]:
+        seen.append(prompt)
+        return {"label": "answered", "reason": "", "by": "split"}
+
+    bad, _j = filt.check(ex, judge)
+    assert seen == ["Good evening."]
+    assert bad == []
 
 
 def test_fake_results_parse_for_every_tool() -> None:
