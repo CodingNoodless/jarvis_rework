@@ -531,3 +531,24 @@ Every pending proposal, question or owner task, from the moment it comes up.
   - The marks are proxy labels by Claude Code: all 110, written into the review file (J 51, D 48, N 11).
   - **Waiting on:** your agree / disagree on the 10 items in [spot-check.md](benchmarks/spot-check.md). 2 or more disagreements → stop. 0–1 → session 2 starts.
   - The optional section there covers 8 items where your 18 earlier marks differ from mine.
+- **Spot-check result 2026-12-01:** 10 of 10 agree (0 disagreements), so session 2 goes (D48). E1–E8 not answered (optional). Rohit's comments are logged as O35 and O36.
+
+## O35 JARVIS doesn't know today's date
+
+- **Opened:** 2026-12-01 · **Owner:** Rohit (approve the fix) · **Status:** open (proposal)
+- **Found in:** spot-check S3 (D75). "Who won the Monaco Grand Prix this year" → `web_search("Monaco Grand Prix 2024 winner")` when it is 2026. Nothing in the system prompt gives the date, so the model falls back on its training year. Persona rule "never state live facts without a tool" stops it *saying* a date, but not using a wrong one inside tool arguments.
+- **Proposal:** the Core puts the current local date (and time zone) in the system prompt each turn, as a short line after the persona. Add a tools-eval case for "this year / today / tomorrow" queries. Voice cost is a few tokens; it would be measured with the latency benchmark before merging.
+- **Not in session 2:** session 2's eval keeps today's prompt so its numbers compare with session 1.
+
+## O36 Proactive help: put commands and steps on screen without being asked
+
+- **Opened:** 2026-12-01 · **Owner:** Rohit (where it goes in the plan) · **Status:** open (question)
+- **Rohit, spot-check S6 / S8:**
+  - "If I asked him to give me a command I'd like him to pull up a notepad or a command prompt or somewhere and put it there"; reading a command aloud is useless.
+  - "I shouldn't have to tell jarvis to do stuff, he should think about what will be most helpful for me as the user and do it on his own."
+- **Today:** JARVIS has no tool to show text on a screen. The rubric counts a command written in the reply as answered, and that stays correct as a label. These comments are about what a *great* answer looks like.
+- **Needed:**
+  1. A "show on screen" tool (desktop HUD / notepad), probably with the Tauri HUD.
+  2. A persona rule: long or exact content (commands, code, step lists) goes on screen, with a one-line spoken summary.
+  3. Training data that uses the tool unprompted.
+- **Question:** is this a Phase 1 item (the HUD is in the stack), or a later phase / backlog? Ground rule 1 means I don't build it until you place it. Session 2's data can't teach it: the tool doesn't exist.
