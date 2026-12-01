@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from scripts.bench import calibrate
 from scripts.bench.calibrate import Mark, agreement, label_class, parse_marks, split
 from scripts.bench.config import REPO_ROOT
@@ -126,3 +128,9 @@ def test_the_real_review_file_parses() -> None:
     heads = [line for line in text.splitlines() if line.startswith("### ")]
     assert len(heads) == 110
     assert all(calibrate._HEAD.match(h) for h in heads)  # pyright: ignore[reportPrivateUsage]
+
+
+def test_lower_bound_matches_the_sample_size_advice() -> None:
+    assert calibrate.lower_bound(30, 30) == pytest.approx(0.905, abs=0.002)
+    assert calibrate.lower_bound(29, 30) == pytest.approx(0.851, abs=0.002)
+    assert calibrate.lower_bound(0, 0) == 0.0

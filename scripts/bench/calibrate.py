@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import random
 import re
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ from typing import Any
 from scripts.bench.judge import CLAIM_LABELS, GATE_LABELS, LABELS, SELF_FAULT_LABEL, collect
 
 TARGET = 0.90
+MIN_VALIDATION = 30  # all 30 agreeing gives a 95% lower bound of 90.5%
 SPLIT_SEED = 20261201
 CLASSES: tuple[str, ...] = ("ok", "gate", "claim")
 _HEAD = re.compile(
@@ -132,6 +134,21 @@ def agreement(marks: list[Mark], labels: dict[str, str]) -> dict[str, Any]:
             "disagree": [m.item for m in scored if m not in agree]}  # fmt: skip
 
 
+def lower_bound(k: int, n: int, alpha: float = 0.05) -> float:
+    """One-sided Clopper-Pearson lower bound on the true agreement rate (k agree of n)."""
+    if n == 0 or k == 0:
+        return 0.0
+
+    def tail(p: float) -> float:  # P(X >= k | n, p)
+        return 1.0 - sum(math.comb(n, i) * p**i * (1 - p) ** (n - i) for i in range(k))
+
+    lo, hi = 0.0, 1.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if tail(mid) < alpha else (lo, mid)
+    return lo
+
+
 def report(marks: list[Mark], labels: dict[str, str], judge_model: str) -> tuple[str, bool]:
     tune, val = split(marks)
     a_all, a_tune, a_val = agreement(marks, labels), agreement(tune, labels), agreement(val, labels)
@@ -143,7 +160,13 @@ def report(marks: list[Mark], labels: dict[str, str], judge_model: str) -> tuple
         f"- Owner marks: {len(marks)} (J {sum(m.mark == 'J' for m in marks)}, "
         f"D {sum(m.mark == 'D' for m in marks)}, N {sum(m.mark == 'N' for m in marks)}).",
         f"- **Validation half: {a_val['agree']} / {a_val['n']} = {a_val['rate']:.0%}** "
-        f"(target {TARGET:.0%}: {'met' if ok else 'NOT met'}).",
+        f"(target {TARGET:.0%}: {'met' if ok else 'NOT met'}). 95% lower bound on the true "
+        f"agreement: {lower_bound(a_val['agree'], a_val['n']):.0%}"
+        + (
+            f" (only {a_val['n']} validation items; {MIN_VALIDATION}+ wanted)."
+            if a_val["n"] < MIN_VALIDATION
+            else "."
+        ),
         f"- Tuning half: {a_tune['agree']} / {a_tune['n']} = {a_tune['rate']:.0%}. "
         f"All: {a_all['agree']} / {a_all['n']} = {a_all['rate']:.0%}.",
         "",
