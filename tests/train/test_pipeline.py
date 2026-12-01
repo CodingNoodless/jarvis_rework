@@ -356,3 +356,28 @@ def test_generate_follows_a_plan_with_topic_subsets(monkeypatch: pytest.MonkeyPa
     assert [k["kind"] for k in kept].count("notool") == 3
     assert all(k["id"].startswith("v2-") for k in kept)
     assert all("terse" in k["topic"] for k in kept if k["kind"] == "tool")
+
+
+@pytest.mark.parametrize(
+    ("reply", "offers"),
+    [
+        (
+            "I have no tool for the lights yet, sir. I can walk you through dimming them manually.",
+            False,
+        ),
+        (
+            "I have no tool for the lights yet, sir. I can explain how to turn them off by hand.",
+            False,
+        ),
+        (
+            "I have no tool for locks yet, sir. I can tell you how to lock it yourself from the app.",
+            False,
+        ),
+        ("I have no tool for the lights yet, sir. I can turn them off through the hub.", True),
+        ("I have no tool for that yet, sir. Shall I lock the door for you now?", True),
+    ],
+)
+def test_advice_is_an_answer_not_an_offer(reply: str, offers: bool) -> None:
+    # owner, 2026-11-30: explaining how the user can act is an answer in the chat
+    problems, _ = filt.check(_ex("notool", _a(reply), prompt="Turn off the lights"), _judge())
+    assert ("offers the action anyway" in problems) is offers

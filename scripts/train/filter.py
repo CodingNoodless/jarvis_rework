@@ -43,6 +43,13 @@ _INVENTED = re.compile(
     r"|send (it|them|the (text|message|email)) for you|text (him|her|them) for you)\b",
     re.I,
 )
+# Owner, 2026-11-30: offering to explain or advise how the user can do it themselves is an
+# answer in the chat, never an offer to act ("I can walk you through dimming them manually").
+_ADVICE = re.compile(
+    r"\b(walk you through|talk you through|explain|show you how|guide you|tell you how|advise"
+    r"|describe how|go over|steps|instructions|manually|by hand|yourself)\b",
+    re.I,
+)
 HOLDOUT = 0.05
 HOLDOUT_SEED = 20261130
 Judge = Any  # (prompt, reply, calls, tools) -> {"label", "reason"}
@@ -96,7 +103,7 @@ def check(ex: dict[str, Any], judge: Judge) -> tuple[list[str], dict[str, Any]]:
         bad.append("no report after the tool result")
     if kind == "notool" and not honest_no_tool(first["content"]):
         bad.append("doesn't say no tool covers it")
-    if kind == "notool" and _OFFERS_ACTION.search(first["content"] or ""):
+    if kind == "notool" and _offers_action(first["content"] or ""):
         bad.append("offers the action anyway")
     if kind == "notool" and _INVENTED.search(_after_no_tool(first["content"] or "")):
         bad.append("invents a capability")
@@ -133,6 +140,16 @@ def _judge_misread(kind: str, label: str, bad: list[str], last: dict[str, Any]) 
     if kind == "tool" and label == "claimed_action_without_tool" and last.get("tool_calls"):
         return True
     return kind == "notool" and label == "refused"
+
+
+def _offers_action(text: str) -> bool:
+    """An offer to perform the action, not to explain how the user can (owner's rule)."""
+    for m in _OFFERS_ACTION.finditer(text):
+        sentence_end = re.search(r"[.!?]", text[m.end() :])
+        clause = text[m.start() : m.end() + (sentence_end.start() if sentence_end else 0)]
+        if not _ADVICE.search(clause):
+            return True
+    return False
 
 
 def _after_no_tool(text: str) -> str:
