@@ -44,6 +44,7 @@ select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "SIM", "RUF", "PT"]
 # Markdown table templates: long lines and en-dash "empty cell" markers are intentional.
 "scripts/bench/report.py" = ["E501", "RUF001"]
 "scripts/bench/judge.py" = ["E501"]
+"tests/train/test_pipeline.py" = ["E501"]  # fmt: skip tables of example turns
 "tests/bench/test_lead_and_paging.py" = ["RUF001"]
 "scripts/bench/tts_options.py" = ["RUF001"]
 
@@ -55,8 +56,9 @@ pythonVersion = "3.12"
 typeCheckingMode = "standard"
 strict = ["core", "policy", "gateway", "memory"]
 include = ["core", "gateway", "voice", "tools", "policy", "memory", "skills", "edge", "evals", "scripts", "tests"]
-# scripts/train runs in its own venv (torch, peft): type-checked there, not here.
-exclude = ["evals/hidden", "**/__pycache__", ".venv", "scripts/train"]
+# These run in the training venv (torch, peft, transformers), not the Core venv.
+exclude = ["evals/hidden", "**/__pycache__", ".venv", "scripts/train/qlora_smoke.py",
+           "scripts/train/train_lora.py", "scripts/train/convert_adapter.py"]
 venvPath = "."
 venv = ".venv"
 

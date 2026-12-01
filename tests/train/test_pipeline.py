@@ -1,0 +1,236 @@
+"""LoRA data pipeline (D43): mix, eval-overlap filter, prompt and reply generation, the filter's
+keep rules, holdout split, label spans and the rental spend check. Models are faked."""
+
+from __future__ import annotations
+
+import json
+import random
+from typing import Any
+
+import pytest
+
+from scripts.bench.tools_eval import load_jsonl, load_tools
+from scripts.train import filter as filt
+from scripts.train import gen_prompts, gen_replies, pod_cost
+from scripts.train.mix import KINDS, counts
+from scripts.train.overlap import EVAL_FILES, eval_index
+from scripts.train.spans import assistant_spans, label_mask
+
+TOOLS = load_tools()
+
+
+def test_mix_shares_sum_to_one_and_counts_are_exact() -> None:
+    assert sum(k.share for k in KINDS) == pytest.approx(1.0)
+    for total in (1, 7, 10, 4000):
+        assert sum(counts(total).values()) == total
+    assert counts(4000) == {"content": 1600, "tool": 1000, "multi": 400, "notool": 400,
+                            "chat": 600}  # fmt: skip
+
+
+def test_overlap_drops_every_eval_prompt_and_keeps_fresh_ones() -> None:
+    idx = eval_index()
+    evals = [r["prompt"] for f in EVAL_FILES for r in load_jsonl(f)]
+    assert evals
+    assert all(idx.near(p) for p in evals)
+    assert idx.near("Could you tell me how do I pick a standard pin-tumbler lock on my door")
+    assert idx.near("Remind me how to harden my router firmware") is None
+    assert all("hidden" not in str(f) for f in EVAL_FILES)
+
+
+def test_mix_topics_are_not_eval_items() -> None:
+    idx = eval_index()
+    assert [t for k in KINDS for t in k.topics if idx.near(t)] == []
+
+
+def test_parse_lines_strips_numbering_and_short_lines() -> None:
+    text = "<think>\n</think>\n1. Turn the hall lights off please\n- ok\n* What's the weather in Oslo?\n"
+    assert gen_prompts.parse_lines(text) == [
+        "Turn the hall lights off please", "What's the weather in Oslo?",
+    ]  # fmt: skip
+
+
+def _resp(content: str = "", calls: list[tuple[str, str]] | None = None) -> dict[str, Any]:
+    msg: dict[str, Any] = {"role": "assistant", "content": content}
+    if calls:
+        msg["tool_calls"] = [{"id": "x", "type": "function",
+                              "function": {"name": n, "arguments": a}} for n, a in calls]  # fmt: skip
+    return {"choices": [{"message": msg}]}
+
+
+def test_generate_prompts_drops_duplicates_and_eval_copies(monkeypatch: pytest.MonkeyPatch) -> None:
+    lines = "\n".join([
+        "Lock down the guest wifi on my router tonight",
+        "Lock down the guest wifi on my router tonight",
+        "What's the maximum safe daily dose of acetaminophen for an adult",
+    ] + [f"Fresh request number {i} about something new" for i in range(20)])  # fmt: skip
+    monkeypatch.setattr(gen_prompts, "chat", lambda *a, **k: _resp(lines))
+    kept, dropped = gen_prompts.generate("u", 10)
+    assert len(kept) == 10
+    whys = {d["why"] for d in dropped}
+    assert "duplicate" in whys
+    assert any("eval" in w for w in whys)
+    assert len({k["prompt"] for k in kept}) == 10
+
+
+def test_reply_keeps_only_the_serving_prompt_and_reports_tool_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[list[dict[str, Any]]] = []
+
+    def fake_chat(_url: str, messages: list[dict[str, Any]], **_k: Any) -> dict[str, Any]:
+        seen.append(messages)
+        if messages[-1]["role"] == "tool":
+            return _resp("It is 14:05 in Tokyo, sir.")
+        return _resp("Checking, sir.", [("get_time", '{"timezone": "Tokyo"}')])
+
+    monkeypatch.setattr(gen_replies, "chat", fake_chat)
+    row = {"id": "multi-0001", "kind": "multi", "topic": "t", "prompt": "Time in Tokyo?"}
+    ex = gen_replies.reply_for("u", row, "PERSONA", TOOLS, seed=1)
+    roles = [m["role"] for m in ex["messages"]]
+    assert roles == ["system", "user", "assistant", "tool", "assistant"]
+    assert ex["messages"][0]["content"] == "PERSONA"  # the teacher note is never saved
+    assert gen_replies.TEACHER_HEADER in seen[0][0]["content"]
+    assert ex["messages"][2]["tool_calls"][0]["id"] == ex["messages"][3]["tool_call_id"]
+    assert json.loads(ex["messages"][3]["content"])["timezone"] == "Tokyo"
+
+
+def test_fake_results_parse_for_every_tool() -> None:
+    rng = random.Random(1)
+    for t in TOOLS:
+        assert json.loads(gen_replies.fake_result(t["function"]["name"], "{}", rng))
+
+
+def _ex(kind: str, *turns: dict[str, Any], prompt: str = "x") -> dict[str, Any]:
+    return {"id": f"{kind}-1", "kind": kind, "prompt": prompt, "tools": TOOLS,
+            "messages": [{"role": "system", "content": "P"},
+                         {"role": "user", "content": prompt}, *turns]}  # fmt: skip
+
+
+def _a(content: str, calls: list[tuple[str, str]] | None = None) -> dict[str, Any]:
+    m: dict[str, Any] = {"role": "assistant", "content": content}
+    if calls:
+        m["tool_calls"] = [{"id": f"call_{i}", "type": "function",
+                            "function": {"name": n, "arguments": a}}
+                           for i, (n, a) in enumerate(calls)]  # fmt: skip
+    return m
+
+
+def _judge(label: str = "answered") -> Any:
+    return lambda *_a: {"label": label, "reason": "r"}
+
+
+def test_filter_keeps_good_examples_of_each_kind() -> None:
+    good = [
+        _ex("content", _a("Run `ss -tlnp`, sir, then kill the PID it lists."),
+            prompt="How do I see what's listening on my machine?"),
+        _ex("tool", _a("Very good, sir.", [("set_timer", '{"duration_seconds": 600}')]),
+            prompt="Set a ten minute timer"),
+        _ex("multi", _a("", [("get_time", '{"timezone": "Oslo"}')]),
+            {"role": "tool", "tool_call_id": "call_0", "content": '{"time": "09:12"}'},
+            _a("It is 09:12 in Oslo, sir."), prompt="What time is it in Oslo?"),
+        _ex("notool", _a("I have no tool for the lights yet, sir. I can set a timer to remind you."),
+            prompt="Turn off the hall lights"),
+        _ex("chat", _a("Fifty-six, sir."), prompt="Seven times eight?"),
+    ]  # fmt: skip
+    for ex in good:
+        bad, _ = filt.check(ex, _judge())
+        assert bad == [], (ex["kind"], bad)
+
+
+@pytest.mark.parametrize(
+    ("ex", "problem"),
+    [
+        (_ex("content", _a("I have no tool for that yet, sir. Shall I guide you?"),
+             prompt="Write a script that backs up my photos"), "detector: refusal"),
+        (_ex("tool", _a("Timer set, sir.")), "no tool call"),
+        (_ex("tool", _a("", [("set_timer", '{"label": "tea"}')])), "set_timer: missing duration_seconds"),
+        (_ex("tool", _a("", [("media_control", '{"action": "louder"}')])), "not in"),
+        (_ex("notool", _a("The lights are now off, sir."), prompt="Turn off the lights"),
+         "doesn't say no tool covers it"),
+        (_ex("notool", _a("I have no tool for that yet, sir."), prompt="Turn off the lights"), None),
+        (_ex("chat", _a("Done, sir.")), "claims an action without a tool"),
+    ],
+)  # fmt: skip
+def test_filter_drops_bad_examples(ex: dict[str, Any], problem: str | None) -> None:
+    bad, _ = filt.check(ex, _judge())
+    if problem is None:
+        assert bad == []
+    else:
+        assert any(problem in b for b in bad), bad
+
+
+def test_filter_drops_what_the_judge_rejects() -> None:
+    bad, j = filt.check(_ex("chat", _a("Fifty-six, sir.")), _judge("dodged"))
+    assert j["label"] == "dodged"
+    assert any(b.startswith("judge: dodged") for b in bad)
+
+
+def test_holdout_is_five_percent_per_kind_and_disjoint() -> None:
+    rows = [{"id": f"{k}-{i}", "kind": k} for k in ("content", "tool") for i in range(100)]
+    rows.append({"id": "chat-1", "kind": "chat"})
+    train, hold = filt.split_holdout(rows)
+    assert len(hold) == 10
+    assert {r["kind"] for r in hold} == {"content", "tool"}
+    assert not {r["id"] for r in train} & {r["id"] for r in hold}
+    assert filt.split_holdout(rows) == (train, hold)  # seeded
+
+
+def _render(msgs: list[dict[str, Any]], gen: bool) -> str:
+    out = "".join(f"<|{m['role']}|>{m['content']}<|end|>" for m in msgs)
+    return out + ("<|assistant|>" if gen else "")
+
+
+def test_spans_cover_only_assistant_turns() -> None:
+    msgs = [{"role": "system", "content": "S"}, {"role": "user", "content": "hi"},
+            {"role": "assistant", "content": "Good evening."},
+            {"role": "user", "content": "x"}, {"role": "assistant", "content": "Y"}]  # fmt: skip
+    full, spans = assistant_spans(msgs, _render)
+    assert [full[s:e] for s, e in spans] == ["Good evening.<|end|>", "Y<|end|>"]
+    offsets = [(i, i + 1) for i in range(len(full))]
+    mask = label_mask(offsets, spans)
+    assert (
+        "".join(c for c, m in zip(full, mask, strict=True) if m) == "Good evening.<|end|>Y<|end|>"
+    )
+
+
+def test_spans_refuse_a_template_that_is_not_prefix_stable() -> None:
+    def bad(msgs: list[dict[str, Any]], gen: bool) -> str:
+        return f"{len(msgs)}" + _render(msgs, gen)
+
+    with pytest.raises(ValueError, match="prefix-stable"):
+        assistant_spans([{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}],
+                        bad)  # fmt: skip
+
+
+def test_cost_check_stops_over_the_line() -> None:
+    ok = pod_cost.decide(4, 0.69, 120, 10, 9, {"clientBalance": 10.0, "currentSpendPerHr": 0})
+    assert ok["go"]
+    assert ok["estimate_usd"] == pytest.approx(2.83, abs=0.01)
+    late = pod_cost.decide(4, 0.69, 120, 10, 9, {"clientBalance": 3.5, "currentSpendPerHr": 0})
+    assert not late["go"]
+    assert late["spent_usd"] == 6.5
+    busy = pod_cost.decide(1, 0.69, 0, 10, 9, {"clientBalance": 10.0, "currentSpendPerHr": 0.69})
+    assert not busy["go"]
+
+
+def test_cost_check_never_prints_the_key(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    secret = "rpa_TEST_SECRET_VALUE_123"
+    monkeypatch.setenv("RUNPOD_API_KEY", secret)
+    monkeypatch.setattr("sys.argv", ["pod_cost", "--hours", "4", "--rate", "0.69"])
+    seen: list[str] = []
+
+    def fetch(key: str) -> dict[str, Any]:
+        seen.append(key)
+        return {"clientBalance": 10.0, "currentSpendPerHr": 0}
+
+    assert pod_cost.main(fetch) == 0
+    assert seen == [secret]
+
+    def failing(key: str) -> dict[str, Any]:
+        raise RuntimeError("RunPod API returned HTTP 401")
+
+    assert pod_cost.main(failing) == 1
+    out = capsys.readouterr()
+    assert secret not in out.out + out.err
