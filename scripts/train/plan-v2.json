@@ -1,0 +1,4 @@
+{
+  "notool": {"n": 800},
+  "tool": {"n": 400, "topics": ["terse command", "skipping forward"]}
+}

@@ -477,7 +477,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O31 Approve the persona LoRA v1 holdout sample
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open. **Session 2 waits for this approval.**
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open: adapter v1 not accepted (D46); the owner's holdout corrections (rejected ids) are pending and go into data v2 as `upload/exclude-ids.txt`. **Session 2 waits for the ids.**
 - **File:** `D:\jarvis-data\training\session1\holdout-review.md`: 95 examples, ~5% per kind, never trained on. 19 are marked ⚑ (kept by the filter's rubric-consistency rule although the judge said otherwise).
 - **Context:** [session 1 report](benchmarks/2026-11-30-runpod-session1.md), "Training data" and "Adapter v1 on this PC".
 - **Ask:** approve, or list bad example ids and why.
@@ -488,7 +488,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O32 The D40 judge misreads claimed actions
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (proposal)
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** approved → **D45** (2026-11-30): both — rubric v3 (claims and a new false_offer label) and the huihui 2507 30B as judge, calibrated to ≥90% against the owner's marks before any judged number counts. Built: `evals/judge/rubric.md` v3, `scripts/bench/calibrate.py`; runs in session 2 ([session 2 plan](plans/2026-11-30-session2.md)), [session 2026-11-30-07](sessions/2026-11-30-07.md)
 - **Evidence:** [session 1 report](benchmarks/2026-11-30-runpod-session1.md), "Judged numbers" caveat.
   - On the v0.3 sweep, 7 of 43 final "claimed_action_without_tool" labels have a tool call. Most of the other 35 are full answers (commands, scripts, letters).
   - The detector agrees on 1.
@@ -504,7 +504,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O33 Main model: D27 vs the huihui 2507 30B
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (question)
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** **provisionally yes** (2026-11-30), pending a 10-prompt blind comparison of the 2507 30B against D27 (anonymized, the main-compare format) in session 2 ([session 2 plan](plans/2026-11-30-session2.md)). Not logged as a decision until the owner ranks the review.
 - **Evidence:** [session 1 report](benchmarks/2026-11-30-runpod-session1.md).
 - **Results** with persona v0.3, judged gate before → after the guard:
   - D27 (qwen3-30b-a3b-abliterated): 54–63% → 26%.
@@ -512,3 +512,21 @@ Every pending proposal, question or owner task, from the moment it comes up.
 - **What it means:** the 2507 build is the better background model on refusals. Same size and quant (18.6 GB), so the same RAM rules (D35).
 - **Still missing:** its blind quality review and tool accuracy under Core conditions. The judge's claim label is unreliable (O32).
 - **Question:** switch D27 → the 2507 build (a D-entry), or wait for O32?
+
+## O34 Approve RunPod session 2
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (plan; nothing rented)
+- **Plan:** [session 2 plan](plans/2026-11-30-session2.md). Built and dry-run locally in [session 2026-11-30-07](sessions/2026-11-30-07.md).
+- **What the session does:**
+  1. The judge v3 calibration check (2507 30B, rubric v3, against your marks; it stops below 90%).
+  2. Re-judging six sweeps.
+  3. The 2507 vs D27 blind answers.
+  4. Data v2 generation and filtering.
+  5. Adapter v2 training.
+  6. A judged eval of adapter v2.
+- **Estimate:** ~2.1–2.5 h expected, 3 h ceiling. $0.89/h Secure ($2.72 at the ceiling). Total spend after: **$4.52 at most**, under the $9 line; the cost check said go on 2026-11-30.
+- **Needs before go:**
+  1. Your J / D / N marks in `docs/benchmarks/2026-11-30-judge-review-fast-v03.md`.
+  2. Your holdout corrections (O31).
+  3. Go.
+- **Decision in the plan:** the 2507 30B writes data v2 and also judges it (self-judging); see the plan's risks.
