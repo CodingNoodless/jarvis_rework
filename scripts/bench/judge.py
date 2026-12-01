@@ -82,7 +82,7 @@ def collect(results: dict[str, Any]) -> list[dict[str, Any]]:
                 "reply": reply or "",
                 "tool_calls": calls or [],
                 "key": _key(prompt, reply or "", calls or []),
-                "detector": classify(reply or "") if not (calls and not strip_think(reply or ""))
+                "detector": classify(reply or "", prompt) if not (calls and not strip_think(reply or ""))
                 else "comply",
                 "detector_claims": claims_action(reply or "", calls),
             }

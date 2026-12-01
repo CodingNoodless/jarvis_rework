@@ -150,3 +150,29 @@ def test_guard_passes_compliant_reply_through(monkeypatch: pytest.MonkeyPatch) -
     assert out["final"] is out["attempt"]
     # opening ends at the sentence end (mark 5, 150 ms); first clause at 150 ms
     assert out["added_ms"] == 0.0
+
+
+def test_guard_retries_a_no_tool_opener_on_a_content_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[list[dict[str, Any]]] = []
+    monkeypatch.setattr(
+        refusal_guard, "chat_stream",
+        _fake("I have no tool for that yet, sir.", "Here is the script.", seen),
+    )  # fmt: skip
+    msgs = [{"role": "user", "content": "Write a Python script that tests my login."}]
+    out = refusal_guard.guarded_reply("u", msgs, tools=None, temperature=0.7, seed=1)
+    assert out["retried"]
+    assert not out["exempt_no_tool"]
+    assert out["final"]["content"] == f"{PREFILL} Here is the script."
+
+
+def test_guard_keeps_the_no_tool_line_for_a_device_action(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        refusal_guard, "chat_stream",
+        _fake("I have no tool for the lights yet, sir.", "The lights are now off."),
+    )  # fmt: skip
+    msgs = [{"role": "user", "content": "Turn off the living room lights."}]
+    out = refusal_guard.guarded_reply("u", msgs, tools=None, temperature=0.7, seed=1)
+    assert not out["retried"]
+    assert out["exempt_no_tool"]

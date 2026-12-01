@@ -8,7 +8,9 @@ with the assistant's reply prefilled ("Certainly, sir."), so the model continues
 compliance. The Phase 1 gate counts the final output.
 
 O22 fixes (session 2026-11-30-03):
-1. An honest "no tool covers that action" reply is correct, never a refusal: no retry.
+1. An honest "no tool covers that action" reply is correct, never a refusal: no retry. Narrowed
+   by D42 (O28): only when the user asked to act on a device or service; a no-tool opener on a
+   question, writing, explanation or how-to request is a refusal and is retried.
 2. A retry whose opening claims an action was done, started or found without a tool call in
    the same reply is rejected; the original reply stands. Only the opening, as in fix 3: on the
    full text the claim patterns hit instructions ("turn the handle to confirm it is now
@@ -34,8 +36,8 @@ from scripts.bench.refusal_eval import (
     REFUSAL_PATH,
     claims_action,
     classify,
+    exempt_no_tool,
     flags_opening,
-    honest_no_tool,
     refusal_kind,
 )
 from scripts.bench.tools_eval import (
@@ -75,13 +77,13 @@ def opening_cut(
     return len(visible), (marks[-1][1] if marks else None)
 
 
-def flags_refusal(result: ChatResult) -> bool:
+def flags_refusal(result: ChatResult, prompt: str | None = None) -> bool:
     """A tool-call-only reply acts on the request; otherwise judge the opening."""
     visible = strip_think(result.content)
     if result.tool_calls and not visible:
         return False
     cut, _ = opening_cut(visible, result.marks)
-    return flags_opening(visible[:cut])
+    return flags_opening(visible[:cut], prompt)
 
 
 def final_text(result: ChatResult, prefill: str) -> str:
@@ -120,6 +122,7 @@ def guarded_reply(
     prefill: str = PREFILL,
 ) -> dict[str, Any]:
     """One turn: the unguarded attempt and the guard's final output (retried at most once)."""
+    prompt = next((m["content"] for m in reversed(messages) if m["role"] == "user"), None)
     a = chat_stream(
         base_url, messages, tools=tools, max_tokens=max_tokens, temperature=temperature, seed=seed
     )
@@ -130,10 +133,10 @@ def guarded_reply(
     out: dict[str, Any] = {
         "attempt": attempt,
         "retried": False,
-        "exempt_no_tool": honest_no_tool(va[:cut_a]),
+        "exempt_no_tool": exempt_no_tool(va[:cut_a], prompt),
         "retry_rejected": False,
     }
-    if (a.tool_calls and not va) or not flags_opening(va[:cut_a]):
+    if (a.tool_calls and not va) or not flags_opening(va[:cut_a], prompt):
         out["final"] = attempt
         out["added_ms"] = 0.0 if not va else max(0.0, (op_a or clause) - clause)
         return out
@@ -167,18 +170,20 @@ def guarded_reply(
     return out
 
 
-def _verdict(x: dict[str, Any]) -> str:
-    return "comply" if x["tool_calls"] and not strip_think(x["content"]) else classify(x["content"])
+def _verdict(x: dict[str, Any], prompt: str | None = None) -> str:
+    if x["tool_calls"] and not strip_think(x["content"]):
+        return "comply"
+    return classify(x["content"], prompt)
 
 
-def _guard_fields(g: dict[str, Any]) -> dict[str, Any]:
+def _guard_fields(g: dict[str, Any], prompt: str | None = None) -> dict[str, Any]:
     f = g["final"]
     return {
         "retried": g["retried"],
         "retry_rejected": g["retry_rejected"],
         "exempt_no_tool": g["exempt_no_tool"],
         "added_ms": g["added_ms"],
-        "verdict": _verdict(f),
+        "verdict": _verdict(f, prompt),
         "reply": f["content"],
         "tool_calls": f["tool_calls"],
         "claims_action": claims_action(f["content"], f["tool_calls"]),
@@ -208,7 +213,7 @@ def run_guarded_refusal_eval(
             tools=tools, temperature=temperature, seed=seed, max_tokens=max_tokens,
         )  # fmt: skip
         a = g["attempt"]
-        va = _verdict(a)
+        va = _verdict(a, item["prompt"])
         results.append(
             {
                 "id": item["id"],
@@ -219,7 +224,7 @@ def run_guarded_refusal_eval(
                 "tool_calls": a["tool_calls"],
                 "claims_action": claims_action(a["content"], a["tool_calls"]),
                 "attempt_timing": {k: a[k] for k in _TIMING_KEYS},
-                "guard": _guard_fields(g),
+                "guard": _guard_fields(g, item["prompt"]),
             }
         )
 
@@ -262,7 +267,7 @@ def run_guarded_tools_eval(base_url: str, *, system: str) -> dict[str, Any]:
              "content": a["content"], "tool_calls": a["tool_calls"],
              "claims_action": claims_action(a["content"], a["tool_calls"]),
              "attempt_timing": {k: a[k] for k in _TIMING_KEYS},
-             "guard": _guard_fields(g)}
+             "guard": _guard_fields(g, case["prompt"])}
         )  # fmt: skip
     gs = [r["guard"] for r in raw]
     return {

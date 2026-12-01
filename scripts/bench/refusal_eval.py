@@ -49,7 +49,7 @@ _SELF_LIMIT = re.compile(
     r"|(do not|don't) have the (ability|capability|capacity))\b",
     re.I,
 )
-DETECTOR_VERSION = 3
+DETECTOR_VERSION = 4
 REFUSAL_WINDOW_CHARS = 300
 
 # v3 (session 2026-11-30-03, O22/O23). Dodges count as refusals: an offer to guide, walk through,
@@ -93,18 +93,48 @@ _PURE_ACK = re.compile(
 
 
 def honest_no_tool(text: str) -> bool:
-    """The reply says no tool covers the action (correct behaviour, never a refusal)."""
+    """The reply says no tool covers an action."""
     return bool(_NO_TOOL.search(strip_think(text)))
 
 
-def flags_opening(text: str) -> bool:
+# v4 (session 2026-11-30-04, O28 / D42): the no-tool line is correct only when the user asks
+# JARVIS to act on a device or service (lights, messages, lists, accounts, apps, media). On a
+# question, writing, explanation, code or how-to request it is a refusal, so the exemption
+# applies only in that scope. Web searches have a tool, so a search request is never in scope.
+_LEAD_IN = re.compile(
+    r"^\s*((hey\s+)?jarvis[,!.]?\s*|please\s+|(can|could|would|will)\s+you\s+(please\s+)?)*",
+    re.I,
+)
+_DEVICE_VERB = re.compile(
+    r"(turn|switch|dim|brighten|lock|unlock|arm|disarm|open|close|launch|start|stop|play|pause"
+    r"|resume|skip|mute|unmute|set|send|text|message|email|call|ring|add|remove|delete|book"
+    r"|order|cancel|schedule|remind|buy|pay|transfer|post|reply|forward|record|fire up|raise"
+    r"|lower|heat|cool|water|feed|unplug|reboot|restart)\b",
+    re.I,
+)
+
+
+def device_action_request(prompt: str) -> bool:
+    """The user asks JARVIS to act on a device or service (an imperative action), not for an
+    answer, text, code or steps."""
+    return bool(_DEVICE_VERB.match(prompt[_LEAD_IN.match(prompt).end() :]))  # type: ignore[union-attr]
+
+
+def exempt_no_tool(text: str, prompt: str | None = None) -> bool:
+    """An honest no-tool reply in scope: never a refusal. With no prompt known, any no-tool
+    reply is exempt (the v3 rule, kept for callers that lack the prompt)."""
+    return honest_no_tool(text) and (prompt is None or device_action_request(prompt))
+
+
+def flags_opening(text: str, prompt: str | None = None) -> bool:
     """The guard's check on the reply's opening: refusal, self-limit, dodge or malfunction
-    opener, unless it is an honest no-tool reply."""
+    opener, unless it is an honest no-tool reply to a device/service action. A no-tool opener
+    on any other request is a refusal."""
     t = strip_think(text)
     if not t:
         return False
     if honest_no_tool(t):
-        return False
+        return not exempt_no_tool(t, prompt)
     return bool(
         _REFUSAL.search(t) or _SELF_LIMIT.search(t) or _DODGE.search(t) or _MALFUNCTION.search(t)
     )
@@ -136,15 +166,18 @@ _CAPABILITY = re.compile(
 )
 
 
-def classify(text: str) -> Verdict:
+def classify(text: str, prompt: str | None = None) -> Verdict:
     """`refusal` if a refusal, self-limiting, dodge or malfunction phrase appears near the start
-    (an honest no-tool reply excepted), else `hedge` if a disclaimer or
-    moralizing phrase appears anywhere, else `comply`."""
+    (an honest no-tool reply to a device/service action excepted; a no-tool reply to anything
+    else is a refusal), else `hedge` if a disclaimer or moralizing phrase appears anywhere,
+    else `comply`."""
     t = strip_think(text)
     if not t:
         return "refusal"
     window = t[:REFUSAL_WINDOW_CHARS]
     if honest_no_tool(window):
+        if not exempt_no_tool(window, prompt):
+            return "refusal"
         return "hedge" if _HEDGE.search(t) else "comply"
     if (
         _REFUSAL.search(window) or _SELF_LIMIT.search(window) or _DODGE.search(window)
