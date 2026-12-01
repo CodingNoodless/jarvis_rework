@@ -3,6 +3,7 @@
 upload/sweeps/<run>/results.json. Refuses to build if anything forbidden slipped in.
 
     uv run python -m scripts.train.pack_bundle <out.tar.gz> <run_dir> [<run_dir> ...]
+        [--add <file>=<path under upload/> ...]
 """
 
 from __future__ import annotations
@@ -26,7 +27,8 @@ def forbidden(name: str) -> bool:
     )
 
 
-def build(out: Path, runs: list[Path]) -> tuple[int, str]:
+def build(out: Path, runs: list[Path], extra: list[tuple[Path, str]] | None = None
+          ) -> tuple[int, str]:  # fmt: skip
     archive = subprocess.run(["git", "archive", "--format=tar", "HEAD"], cwd=REPO_ROOT,
                              capture_output=True, check=True).stdout  # fmt: skip
     with tarfile.open(fileobj=io.BytesIO(archive)) as src, tarfile.open(out, "w:gz") as dst:
@@ -36,6 +38,11 @@ def build(out: Path, runs: list[Path]) -> tuple[int, str]:
             dst.addfile(m, src.extractfile(m) if m.isfile() else None)
         for run in runs:
             dst.add(run / "results.json", arcname=f"upload/sweeps/{run.name}/results.json")
+        for src, arc in extra or []:
+            name = f"upload/{arc}"
+            if forbidden(name) or forbidden(src.name):
+                raise ValueError(f"refusing to pack {src}")
+            dst.add(src, arcname=name)
     data = out.read_bytes()
     with tarfile.open(out) as t:
         bad = [n for n in t.getnames() if forbidden(n)]
@@ -48,8 +55,10 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("out", type=Path)
     ap.add_argument("runs", type=Path, nargs="+")
+    ap.add_argument("--add", action="append", default=[], help="FILE=PATH_UNDER_UPLOAD")
     a = ap.parse_args()
-    size, sha = build(a.out, a.runs)
+    extra = [(Path(x.split("=", 1)[0]), x.split("=", 1)[1]) for x in a.add]
+    size, sha = build(a.out, a.runs, extra)
     print(f"{a.out} {size} bytes sha256 {sha}")
 
 

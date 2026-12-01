@@ -91,10 +91,10 @@ def render(run_dir: Path, review_out: Path | None = None) -> Path:
 REVIEW_LABELS = ["P", "Q", "R", "S", "T", "U", "V", "W"]  # distinct from earlier X/Y/Z, J/K/L/M
 
 
-def quality(out_dir: Path, url: str, model_id: str) -> Path:
+def quality(out_dir: Path, url: str, model_id: str, limit: int | None = None) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "quality.json"
-    res = {"model": model_id, **run_quality_eval(url)}
+    res = {"model": model_id, **run_quality_eval(url, limit=limit)}
     path.write_text(json.dumps(res, indent=1), encoding="utf-8")
     return path
 
@@ -131,6 +131,7 @@ def main() -> None:
     q.add_argument("out_dir", type=Path)
     q.add_argument("--url", required=True)
     q.add_argument("--model-id", required=True)
+    q.add_argument("--limit", type=int, default=None, help="prompts (dry run)")
     b = sub.add_parser("blind")
     b.add_argument("review", type=Path)
     b.add_argument("key_out", type=Path)
@@ -141,7 +142,7 @@ def main() -> None:
     elif a.cmd == "judge":
         print(run_judge(a.run_dir, a.url, a.model_id))
     elif a.cmd == "quality":
-        print(quality(a.out_dir, a.url, a.model_id))
+        print(quality(a.out_dir, a.url, a.model_id, a.limit))
     elif a.cmd == "blind":
         print(blind(a.review, a.key_out, a.files))
     else:
