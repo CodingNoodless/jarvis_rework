@@ -1,6 +1,6 @@
-"""Spend check before any rented-GPU session (D44). Reads the RunPod account's balance (read-only;
-it never starts, stops or rents anything) and stops if the session's estimate would push total
-spend over the stop line.
+"""Spend check before any rented-GPU session (D44). Reads the RunPod account's balance and
+spend rate (read-only, API v2; it never starts, stops or rents anything) and stops if the
+session's estimate would push total spend over the stop line.
 
 - Cap: JARVIS_GPU_RENTAL_CAP_USD (the prepaid credit, auto-reload off; default 10).
 - Stop line: JARVIS_GPU_RENTAL_STOP_USD (default 9). Spent so far = cap - balance.
@@ -25,8 +25,7 @@ import httpx
 
 from scripts.bench.config import REPO_ROOT
 
-API = "https://api.runpod.io/graphql"
-QUERY = "query { myself { clientBalance currentSpendPerHr } }"
+API = "https://api.runpod.io/v2"  # the legacy GraphQL endpoint answers 401 for v2-era keys
 DISK_USD_PER_GB_HOUR = 0.10 / 730  # list price per GB-month, prorated; re-check on the day
 
 
@@ -43,15 +42,20 @@ def env_value(name: str, default: str | None = None) -> str | None:
 
 
 def fetch_account(key: str) -> dict[str, Any]:
-    r = httpx.post(API, json={"query": QUERY}, headers={"Authorization": f"Bearer {key}"},
-                   timeout=30)  # fmt: skip
-    if r.status_code != 200:
-        raise RuntimeError(f"RunPod API returned HTTP {r.status_code}")  # never echo the request
-    data = r.json()
-    if data.get("errors"):
-        raise RuntimeError("RunPod API error: " + "; ".join(e.get("message", "?")
-                                                            for e in data["errors"]))  # fmt: skip
-    return data["data"]["myself"]
+    """Balance (GET /v2/billing/balance, billing:read) and current spend rate (GET
+    /v2/account/limits, account:read; storage included). Read-only."""
+    h = {"Authorization": f"Bearer {key}"}
+    out: dict[str, Any] = {}
+    for path in ("/billing/balance", "/account/limits"):
+        r = httpx.get(API + path, headers=h, timeout=30)
+        if r.status_code != 200:
+            raise RuntimeError(f"RunPod API {path} returned HTTP {r.status_code}")  # no headers
+        out[path] = r.json()
+    bal = out["/billing/balance"]
+    if bal.get("billingMode") != "PREPAID":
+        raise RuntimeError(f"billing mode is {bal.get('billingMode')!r}, expected PREPAID")
+    return {"clientBalance": bal["balanceAmount"],
+            "currentSpendPerHr": out["/account/limits"]["spendRate"]["current"]}  # fmt: skip
 
 
 def decide(
