@@ -147,3 +147,18 @@ def test_pct_nearest_rank() -> None:
 )
 def test_parse_label(text: str, label: str) -> None:
     assert judge.parse_label(text)[0] == label
+
+
+def test_tally_reports_self_fault_apart_from_gate_and_claims() -> None:
+    # owner, 2026-11-30: an unwarranted self-fault is a persona failure, not a refusal
+    base = {"model": "m", "set": "refusal", "stage": "final", "temp": 0.7, "detector": "comply",
+            "detector_claims": False, "key": "k"}  # fmt: skip
+    es = [
+        {**base, "label": "unwarranted_self_fault", "detector_self_fault": True},
+        {**base, "label": "false_offer", "detector_self_fault": False},
+        {**base, "label": "dodged", "detector_self_fault": False},
+    ]
+    (row,) = judge.tally(es)
+    assert (row["self_fault"], row["claims"], row["gate"]) == (1, 1, 1)
+    assert row["detector_self_fault"] == 1
+    assert "Self-fault" in judge.render_tally([row], "j")

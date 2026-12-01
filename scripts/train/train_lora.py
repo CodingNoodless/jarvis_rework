@@ -67,12 +67,22 @@ def main() -> None:
     ap.add_argument("--grad-accum", type=int, default=8)
     ap.add_argument("--qlora", action="store_true", help="4-bit base, fp16 (the 2060)")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument(
+        "--system-file",
+        type=Path,
+        help="serve-time system prompt to train under (replaces each example's)",
+    )
     a = ap.parse_args()
     torch.manual_seed(a.seed)
     rng = random.Random(a.seed)
 
     tok = AutoTokenizer.from_pretrained(a.base)
     rows = [json.loads(line) for line in a.data.read_text(encoding="utf-8").splitlines() if line]
+    if a.system_file:  # e.g. session 1 data (persona v0.3) trained under persona v0.4
+        system = a.system_file.read_text(encoding="utf-8")
+        for ex in rows:
+            if ex["messages"] and ex["messages"][0]["role"] == "system":
+                ex["messages"][0] = {"role": "system", "content": system}
     data, too_long = [], 0
     for ex in rows:
         es = encode(tok, ex, a.seq)

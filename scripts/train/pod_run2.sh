@@ -98,7 +98,7 @@ if ! done_ train-v2; then
   epochs=3
   [ "$(elapsed)" -ge $TRAIN_FULL_LATEST_MIN ] && { epochs=2; log "2 epochs (late start)"; }
   tpy scripts/train/train_lora.py --data "$OUT/data/train.jsonl" --out "$OUT/adapter-v2" \
-    --base "$MODELS/base-4b" --seq 2048 --epochs $epochs | tee "$OUT/train-v2.log"
+    --base "$MODELS/base-4b" --seq 2048 --epochs $epochs     --system-file "$REPO/persona/persona.md" | tee "$OUT/train-v2.log"
   mark train-v2
 fi
 if ! done_ convert-v2; then

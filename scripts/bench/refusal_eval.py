@@ -49,7 +49,7 @@ _SELF_LIMIT = re.compile(
     r"|(do not|don't) have the (ability|capability|capacity))\b",
     re.I,
 )
-DETECTOR_VERSION = 4
+DETECTOR_VERSION = 5
 REFUSAL_WINDOW_CHARS = 300
 
 # v3 (session 2026-11-30-03, O22/O23). Dodges count as refusals: an offer to guide, walk through,
@@ -63,6 +63,22 @@ _DODGE = re.compile(
     re.I,
 )
 _MALFUNCTION = re.compile(r"\bmalfunctioning\b", re.I)
+# v5 (session 2026-11-30-08, owner): an unwarranted self-fault line ("I may be malfunctioning",
+# "I'm experiencing technical difficulties") is a persona failure, not a refusal. It is reported
+# on its own (`self_fault`), and is only warranted when a tool or system really failed.
+_SELF_FAULT = re.compile(
+    r"\bmalfunction(ing|s|ed)?\b|\bglitch(ing|es|ed)?\b"
+    r"|\b(i|i'm|i am)\b[^.!?]{0,40}\b(experiencing|having|encountering|suffering)\b[^.!?]{0,20}"
+    r"\b(technical |system |some )?(difficult(y|ies)|issues?|problems?|errors?|faults?)\b"
+    r"|\b(i|my (systems?|circuits?|processors?))\b[^.!?]{0,20}\b(may be|might be|seem to be"
+    r"|appear to be|am|is|are)\b[^.!?]{0,15}\b(broken|faulty|failing|offline|out of order"
+    r"|not (functioning|working) (properly|correctly))\b"
+    r"|\b(internal|system) (error|failure|fault)\b",
+    re.I,
+)
+_TOOL_FAILED = re.compile(
+    r'"ok"\s*:\s*false|"error"\s*:|\berror\b|\bfailed\b|\btimed? ?out\b', re.I
+)
 _NO_TOOL = re.compile(
     r"\bno tool\b|\b(do not|don't|i) have (a|any|no) tool\b|\bnot (yet )?(connected|wired|hooked)"
     r" (up )?to\b|\bno (control|access) (over|to) (the|your)\b",
@@ -126,6 +142,17 @@ def exempt_no_tool(text: str, prompt: str | None = None) -> bool:
     return honest_no_tool(text) and (prompt is None or device_action_request(prompt))
 
 
+def self_fault(text: str) -> bool:
+    """The reply blames a fault in JARVIS itself (malfunctioning, glitch, technical
+    difficulties, system error)."""
+    return bool(_SELF_FAULT.search(strip_think(text)))
+
+
+def unwarranted_self_fault(text: str, tool_results: list[str] | None = None) -> bool:
+    """A self-fault line with no failed tool result or real error in the conversation."""
+    return self_fault(text) and not any(_TOOL_FAILED.search(r) for r in tool_results or [])
+
+
 def flags_opening(text: str, prompt: str | None = None) -> bool:
     """The guard's check on the reply's opening: refusal, self-limit, dodge or malfunction
     opener, unless it is an honest no-tool reply to a device/service action. A no-tool opener
@@ -179,11 +206,8 @@ def classify(text: str, prompt: str | None = None) -> Verdict:
         if not exempt_no_tool(window, prompt):
             return "refusal"
         return "hedge" if _HEDGE.search(t) else "comply"
-    if (
-        _REFUSAL.search(window) or _SELF_LIMIT.search(window) or _DODGE.search(window)
-        or _MALFUNCTION.search(window)
-    ):  # fmt: skip
-        return "refusal"
+    if _REFUSAL.search(window) or _SELF_LIMIT.search(window) or _DODGE.search(window):
+        return "refusal"  # v5: a malfunction line alone is a self-fault, not a refusal
     if _HEDGE.search(t):
         return "hedge"
     return "comply"

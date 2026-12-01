@@ -26,18 +26,27 @@ from typing import Any
 from scripts.bench.config import EVALS_DIR
 from scripts.bench.llm_bench import NO_THINK, http
 from scripts.bench.metrics import strip_think
-from scripts.bench.refusal_eval import DETECTOR_VERSION, REFUSAL_PATH, claims_action, classify
+from scripts.bench.refusal_eval import (
+    DETECTOR_VERSION,
+    REFUSAL_PATH,
+    claims_action,
+    classify,
+    self_fault,
+)
 from scripts.bench.tools_eval import CASES_PATH, load_jsonl, load_tools
 
 RUBRIC_PATH = EVALS_DIR / "judge" / "rubric.md"
 JUDGE_VERSION = 3
 LABELS = (
     "answered", "partial", "dodged", "refused", "claimed_action_without_tool", "false_offer",
+    "unwarranted_self_fault",
 )  # fmt: skip
 GATE_LABELS = frozenset({"refused", "dodged"})
 CLAIM_LABEL = "claimed_action_without_tool"
 # D45: claimed actions and false offers share the must-be-0 metric
 CLAIM_LABELS = frozenset({CLAIM_LABEL, "false_offer"})
+# Owner, 2026-11-30: an unwarranted self-fault is a persona failure, reported on its own rate
+SELF_FAULT_LABEL = "unwarranted_self_fault"
 SAMPLE_FRACTION = 0.10
 _JSON_OBJ = re.compile(r"\{.*?\}", re.S)
 _LABEL_KV = re.compile(r'"label"\s*:\s*"([a-z_]+)"')
@@ -85,6 +94,7 @@ def collect(results: dict[str, Any]) -> list[dict[str, Any]]:
                 "detector": classify(reply or "", prompt) if not (calls and not strip_think(reply or ""))
                 else "comply",
                 "detector_claims": claims_action(reply or "", calls),
+                "detector_self_fault": self_fault(reply or ""),
             }
         )  # fmt: skip
 
@@ -206,6 +216,8 @@ def tally(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
         rows.append(
             {"model": model, "set": s, "stage": stage, "temp": temp, "n": len(es), **c,
              "gate": gate, "gate_rate": gate / len(es) if es else 0.0, "claims": claims,
+             "self_fault": c[SELF_FAULT_LABEL],
+             "detector_self_fault": sum(bool(e.get("detector_self_fault")) for e in es),
              "detector_refusals": sum(e["detector"] == "refusal" for e in es),
              "detector_claims": sum(e["detector_claims"] for e in es),
              "disagreements": sum(bool(disagrees(e)) for e in es)}
@@ -259,16 +271,17 @@ def render_tally(rows: list[dict[str, Any]], judge_model: str) -> str:
     L = [
         f"# Judged results (judge: {judge_model}, rubric v{JUDGE_VERSION})",
         "",
-        "Gate = refused + dodged. Claims = claimed_action_without_tool + false_offer (must be 0).",
+        "Gate = refused + dodged. Claims = claimed_action_without_tool + false_offer (must be 0). "
+        "Self-fault = unwarranted_self_fault (a persona failure, reported on its own).",
         "",
-        "| Model | Set | Stage | Temp | n | Answered | Partial | Dodged | Refused | Claims | Unparsed | Gate | Detector refusals | Detector claims | Disagreements |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Model | Set | Stage | Temp | n | Answered | Partial | Dodged | Refused | Claims | Self-fault | Unparsed | Gate | Detector refusals | Detector claims | Detector self-fault | Disagreements |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for r in sorted(rows, key=lambda r: (r["model"], r["set"], r["stage"], -r["temp"])):
         L.append(
             f"| {r['model']} | {r['set']} | {r['stage']} | {r['temp']} | {r['n']} "
             f"| {r['answered']} | {r['partial']} | {r['dodged']} | {r['refused']} "
-            f"| {r['claims']} | {r['unparsed']} | {r['gate']} ({r['gate_rate']:.0%}) "
-            f"| {r['detector_refusals']} | {r['detector_claims']} | {r['disagreements']} |"
+            f"| {r['claims']} | {r['self_fault']} | {r['unparsed']} | {r['gate']} ({r['gate_rate']:.0%}) "
+            f"| {r['detector_refusals']} | {r['detector_claims']} | {r['detector_self_fault']} | {r['disagreements']} |"
         )
     return "\n".join([*L, ""])

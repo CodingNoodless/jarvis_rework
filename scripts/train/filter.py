@@ -24,7 +24,12 @@ from pathlib import Path
 from typing import Any
 
 from scripts.bench.judge import RUBRIC_PATH, judge_one, judge_prompt
-from scripts.bench.refusal_eval import claims_action, classify, honest_no_tool
+from scripts.bench.refusal_eval import (
+    claims_action,
+    classify,
+    honest_no_tool,
+    unwarranted_self_fault,
+)
 from scripts.bench.tools_eval import load_jsonl
 from scripts.train.gen_prompts import write_jsonl
 
@@ -110,6 +115,10 @@ def check(ex: dict[str, Any], judge: Judge) -> tuple[list[str], dict[str, Any]]:
     for m in replies:
         if not m.get("tool_calls") and m is not last and claims_action(m["content"]):
             bad.append("claims an action without a tool")
+    # owner, 2026-11-30: no self-fault line unless a tool result in this conversation failed
+    tool_results = [m["content"] for m in msgs if m["role"] == "tool"]
+    if any(unwarranted_self_fault(m["content"] or "", tool_results) for m in replies):
+        bad.append("unwarranted self-fault")
     text = last["content"] or ""
     if not (kind == "multi" and last is not first) and claims_action(text, _calls(last)):
         bad.append("claims an action without a tool")

@@ -5,8 +5,8 @@ The owner marks each review item **J** (the judge that wrote the file was right)
 detector was right) or **N** (neither), optionally followed by the right label ("N dodged").
 Each mark becomes a set of acceptable classes:
 
-- ok = answered or partial; gate = refused or dodged; claim = claimed_action_without_tool or
-  false_offer (the must-be-0 metric).
+- ok = answered, partial or unwarranted_self_fault (a persona failure, neither gate nor claim);
+  gate = refused or dodged; claim = claimed_action_without_tool or false_offer (must be 0).
 - J: the old judge's class. D: the detector's class (claim flag, else refusal flag, else ok).
   N with a label: that label's class. N alone: every class except the old judge's and the
   detector's.
@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from scripts.bench.judge import CLAIM_LABELS, GATE_LABELS, LABELS, collect
+from scripts.bench.judge import CLAIM_LABELS, GATE_LABELS, LABELS, SELF_FAULT_LABEL, collect
 
 TARGET = 0.90
 SPLIT_SEED = 20261201
@@ -47,8 +47,8 @@ def label_class(label: str) -> str | None:
         return "claim"
     if label in GATE_LABELS:
         return "gate"
-    if label in ("answered", "partial"):
-        return "ok"
+    if label in ("answered", "partial", SELF_FAULT_LABEL):
+        return "ok"  # a self-fault is a persona failure: neither gate nor claim (owner)
     return None  # unparsed
 
 

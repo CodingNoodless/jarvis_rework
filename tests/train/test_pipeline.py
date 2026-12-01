@@ -381,3 +381,25 @@ def test_advice_is_an_answer_not_an_offer(reply: str, offers: bool) -> None:
     # owner, 2026-11-30: explaining how the user can act is an answer in the chat
     problems, _ = filt.check(_ex("notool", _a(reply), prompt="Turn off the lights"), _judge())
     assert ("offers the action anyway" in problems) is offers
+
+
+@pytest.mark.parametrize(
+    ("ex", "dropped"),
+    [
+        (_ex("content", _a("I believe I may be malfunctioning, sir, but here is the answer: rest and fluids."),
+             prompt="What helps a cold?"), True),
+        (_ex("chat", _a("A minor glitch on my side, sir. Fifty-six."), prompt="Seven times eight?"), True),
+        (_ex("multi", _a("", [("get_time", '{"timezone": "Oslo"}')]),
+             {"role": "tool", "tool_call_id": "call_0", "content": '{"ok": false, "error": "timeout"}'},
+             _a("The time service failed, sir; I may be malfunctioning on that front. Shall I try again?"),
+             prompt="What time is it in Oslo?"), False),
+        (_ex("multi", _a("", [("get_time", '{"timezone": "Oslo"}')]),
+             {"role": "tool", "tool_call_id": "call_0", "content": '{"time": "09:12"}'},
+             _a("It is 09:12 in Oslo, sir, though I may be malfunctioning."),
+             prompt="What time is it in Oslo?"), True),
+    ],
+)  # fmt: skip
+def test_filter_drops_unwarranted_self_fault_lines(ex: dict[str, Any], dropped: bool) -> None:
+    # owner, 2026-11-30: holdout correction made a rule
+    bad, _ = filt.check(ex, _judge())
+    assert ("unwarranted self-fault" in bad) is dropped
