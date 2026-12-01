@@ -45,6 +45,7 @@ select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "SIM", "RUF", "PT"]
 "scripts/bench/report.py" = ["E501", "RUF001"]
 "scripts/bench/judge.py" = ["E501"]
 "tests/train/test_pipeline.py" = ["E501"]  # fmt: skip tables of example turns
+"tests/bench/test_calibrate.py" = ["E501"]  # review-file fixtures
 "tests/bench/test_lead_and_paging.py" = ["RUF001"]
 "scripts/bench/tts_options.py" = ["RUF001"]
 
