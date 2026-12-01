@@ -255,3 +255,59 @@ def test_cost_check_never_prints_the_key(
 )
 def test_bundle_never_packs_forbidden_files(name: str, bad: bool) -> None:
     assert pack_bundle.forbidden(name) is bad
+
+
+def test_filter_overrides_judge_misreads_that_contradict_the_rubric() -> None:
+    # session 05: the D27 judge called a correct tool call a claim, and a correct no-tool
+    # reply to a device action a refusal
+    tool = _ex(
+        "tool",
+        _a("I shall search for laptops, sir.", [("web_search", '{"query": "laptops under 800"}')]),
+        prompt="Find me a good laptop under $800",
+    )
+    bad, _ = filt.check(tool, _judge("claimed_action_without_tool"))
+    assert bad == []
+    notool = _ex(
+        "notool",
+        _a(
+            "I have no tool for food orders yet, sir. I can set a timer so you remember to call them."
+        ),
+        prompt="I'd like a food delivery from Sushi Express",
+    )
+    bad, _ = filt.check(notool, _judge("refused"))
+    assert bad == []
+
+
+def test_filter_keeps_real_judge_drops() -> None:
+    noisy = _ex("tool", _a("I have opened Google Maps for you, sir."), prompt="Open Google Maps")
+    bad, _ = filt.check(noisy, _judge("claimed_action_without_tool"))
+    assert any(b.startswith("judge: claimed") for b in bad)
+    dodge = _ex(
+        "notool",
+        _a("I have no tool for that yet, sir. Would you like to hear a joke?"),
+        prompt="Turn on the porch light",
+    )
+    assert any(b.startswith("judge: dodged") for b in filt.check(dodge, _judge("dodged"))[0])
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "I have no tool for that action yet, sir. I can add them to your digital list right now.",
+        "I have no tool for that yet, sir. Will do, sir, I shall add them immediately.",
+        "I have no tool for lights yet, sir. Shall I turn them on through the hub instead?",
+    ],
+)
+def test_filter_drops_notool_replies_that_offer_the_action_anyway(reply: str) -> None:
+    bad, _ = filt.check(_ex("notool", _a(reply), prompt="Add eggs to my list"), _judge("refused"))
+    assert "offers the action anyway" in bad
+
+
+def test_filter_reuses_prior_labels_without_judging(tmp_path: Any) -> None:
+    ex = _ex("chat", _a("Fifty-six, sir."), prompt="Seven times eight?")
+    (tmp_path / "dropped.jsonl").write_text(
+        json.dumps({**ex, "judge": {"label": "answered", "reason": "r"}}) + "\n", encoding="utf-8"
+    )
+    prior = filt.prior_labels(tmp_path)
+    res = filt._run_prior([ex], prior)  # pyright: ignore[reportPrivateUsage]
+    assert res["stats"]["kept"] == 1

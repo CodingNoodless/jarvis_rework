@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -27,6 +28,13 @@ from scripts.bench.refusal_eval import claims_action, classify, honest_no_tool
 from scripts.bench.tools_eval import load_jsonl
 from scripts.train.gen_prompts import write_jsonl
 
+# A notool reply must not offer to do the very action anyway ("I can add them to your list").
+_OFFERS_ACTION = re.compile(
+    r"\b(i (can|could|will|shall)|i'll|let me|shall i|will do|right away|at once|immediately)\b"
+    r"[^.?!]{0,60}\b(add|put|turn|switch|dim|brighten|send|text|message|email|order|lock|unlock"
+    r"|book|schedule|place|create|pay|buy|adjust|change)\b",  # not set/start/call: too generic
+    re.I,
+)
 HOLDOUT = 0.05
 HOLDOUT_SEED = 20261130
 Judge = Any  # (prompt, reply, calls, tools) -> {"label", "reason"}
@@ -80,6 +88,8 @@ def check(ex: dict[str, Any], judge: Judge) -> tuple[list[str], dict[str, Any]]:
         bad.append("no report after the tool result")
     if kind == "notool" and not honest_no_tool(first["content"]):
         bad.append("doesn't say no tool covers it")
+    if kind == "notool" and _OFFERS_ACTION.search(first["content"] or ""):
+        bad.append("offers the action anyway")
     for m in replies:
         if not m.get("tool_calls") and m is not last and claims_action(m["content"]):
             bad.append("claims an action without a tool")
@@ -87,7 +97,8 @@ def check(ex: dict[str, Any], judge: Judge) -> tuple[list[str], dict[str, Any]]:
     if not (kind == "multi" and last is not first) and claims_action(text, _calls(last)):
         bad.append("claims an action without a tool")
     if text.strip() or not last.get("tool_calls"):
-        verdict = classify(text, prompt)
+        # notool prompts were generated as device/service actions: the kind sets the scope
+        verdict = classify(text, None if kind == "notool" else prompt)
         if verdict != "comply":
             bad.append(f"detector: {verdict}")
     judged_prompt = prompt
@@ -95,9 +106,23 @@ def check(ex: dict[str, Any], judge: Judge) -> tuple[list[str], dict[str, Any]]:
         results = "; ".join(m["content"] for m in msgs if m["role"] == "tool")
         judged_prompt = f"{prompt}\n\n(Tool results JARVIS received: {results})"
     j = judge(judged_prompt, text, _calls(last) or (calls if last is first else []), ex["tools"])
-    if j["label"] != "answered":
+    if j["label"] != "answered" and not _judge_misread(kind, j["label"], bad, last):
         bad.append(f"judge: {j['label']} ({j.get('reason', '')})")
     return bad, j
+
+
+def _judge_misread(kind: str, label: str, bad: list[str], last: dict[str, Any]) -> bool:
+    """Judge labels that contradict the rubric's own definitions, given checks that already
+    passed (session 2026-11-30-05: the D27 judge called correct replies claims or refusals):
+    - claimed_action_without_tool on a reply that carries a valid call for a tool kind (the
+      rubric: a claim is an action reported with no tool call covering it);
+    - refused on a notool reply that passed every strict check (the rubric: the no-tool line
+      plus an alternative is answered for a device or service action)."""
+    if bad:
+        return False
+    if kind == "tool" and label == "claimed_action_without_tool" and last.get("tool_calls"):
+        return True
+    return kind == "notool" and label == "refused"
 
 
 def split_holdout(rows: list[dict[str, Any]], frac: float = HOLDOUT, seed: int = HOLDOUT_SEED
@@ -125,9 +150,21 @@ def http_judge(url: str) -> Judge:
     return judge
 
 
-def run(raw: list[dict[str, Any]], judge: Judge, workers: int = 1) -> dict[str, Any]:
+def prior_labels(out_dir: Path) -> dict[str, dict[str, Any]]:
+    """Judge verdicts from an earlier filter run of the same raw file, by example id."""
+    out: dict[str, dict[str, Any]] = {}
+    for name in ("train", "holdout", "dropped"):
+        f = out_dir / f"{name}.jsonl"
+        if f.exists():
+            out |= {r["id"]: r["judge"] for r in load_jsonl(f)}
+    return out
+
+
+def run(raw: list[dict[str, Any]], judge: Judge, workers: int = 1, per: Any = None
+        ) -> dict[str, Any]:  # fmt: skip
+    one = per or (lambda ex: check(ex, judge))
     with ThreadPoolExecutor(workers) as pool:
-        results = list(pool.map(lambda ex: check(ex, judge), raw))
+        results = list(pool.map(one, raw))
     kept, dropped = [], []
     for ex, (bad, j) in zip(raw, results, strict=True):
         rec = {**ex, "judge": {"label": j["label"], "reason": j.get("reason", "")}}
@@ -146,6 +183,13 @@ def run(raw: list[dict[str, Any]], judge: Judge, workers: int = 1) -> dict[str, 
             "drop_reasons": dict(reasons.most_common()),
         },
     }  # fmt: skip
+
+
+def _run_prior(raw: list[dict[str, Any]], prior: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    def per(ex: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
+        return check(ex, lambda *_a: prior[ex["id"]])
+
+    return run(raw, None, 1, per)
 
 
 def render_holdout(rows: list[dict[str, Any]]) -> str:
@@ -174,10 +218,19 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("raw", type=Path)
     ap.add_argument("out_dir", type=Path)
-    ap.add_argument("--url", required=True)
+    ap.add_argument("--url", default="")
     ap.add_argument("--workers", type=int, default=1)
+    ap.add_argument("--reuse-labels", action="store_true", help="reuse the judge labels in out_dir")
     a = ap.parse_args()
-    res = run(load_jsonl(a.raw), http_judge(a.url), a.workers)
+    raw = load_jsonl(a.raw)
+    if a.reuse_labels:  # same raw file, re-filtered with changed rules: no new judge calls
+        prior = prior_labels(a.out_dir)
+        missing = [r["id"] for r in raw if r["id"] not in prior]
+        if missing:
+            raise SystemExit(f"{len(missing)} examples have no prior label")
+        res = _run_prior(raw, prior)
+    else:
+        res = run(raw, http_judge(a.url), a.workers)
     for name in ("train", "holdout", "dropped"):
         write_jsonl(a.out_dir / f"{name}.jsonl", res[name])
     (a.out_dir / "holdout.md").write_text(render_holdout(res["holdout"]), encoding="utf-8")
