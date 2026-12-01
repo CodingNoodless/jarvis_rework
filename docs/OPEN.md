@@ -527,3 +527,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 - **Estimate:** ~2.1–2.5 h expected, 3 h ceiling. $0.89/h Secure ($2.72 at the ceiling). Total spend after: **$4.52 at most**, under the $9 line; the cost check said go on 2026-11-30.
 - **Go given** 2026-11-30, with a rubric clarification (offering to explain or advise is an answer in the chat, not a false offer) and the self-fault pattern (D47). **Waiting only on the J / D / N marks being saved** (tool: `uv run python -m scripts.bench.mark_review`; minimum 60 marks = 30 in the validation half, ~92 to survive one miss at a 95% lower bound of 90%) in `docs/benchmarks/2026-11-30-judge-review-fast-v03.md` (none were in the file, on GitHub or elsewhere on this PC at 2026-11-30; [session 2026-11-30-08](sessions/2026-11-30-08.md)).
 - **Decision in the plan:** the 2507 30B writes data v2 and also judges it (self-judging); see the plan's risks.
+- **Update 2026-11-30 (D48):**
+  - The marks are proxy labels by Claude Code: all 110, written into the review file (J 51, D 48, N 11).
+  - **Waiting on:** your agree / disagree on the 10 items in [spot-check.md](benchmarks/spot-check.md). 2 or more disagreements → stop. 0–1 → session 2 starts.
+  - The optional section there covers 8 items where your 18 earlier marks differ from mine.
