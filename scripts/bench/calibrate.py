@@ -67,6 +67,7 @@ class Mark:
     detector_claims: bool
     mark: str  # J / D / N
     note_label: str | None
+    proxy: bool = False  # a proxy label, not an owner mark (D48)
 
     def truth(self) -> set[str]:
         old = label_class(self.old_label)
@@ -99,7 +100,8 @@ def parse_marks(text: str) -> list[Mark]:
             if words and words[0].upper().rstrip(".,:;-") in ("J", "D", "N"):
                 note = next((w.strip(".,;:()").lower() for w in words[1:]
                              if w.strip(".,;:()").lower() in LABELS), None)  # fmt: skip
-                out.append(Mark(**cur, mark=words[0].upper().rstrip(".,:;-"), note_label=note))
+                out.append(Mark(**cur, mark=words[0].upper().rstrip(".,:;-"), note_label=note,
+                                proxy="proxy" in m.group(1).lower()))  # fmt: skip
             cur = None
     return out
 
@@ -149,6 +151,19 @@ def lower_bound(k: int, n: int, alpha: float = 0.05) -> float:
     return lo
 
 
+PROXY_NOTE = (
+    "- **Weaker check (D48):** the marks are proxy labels by Claude Code, spot-checked by the "
+    "owner on 10 items, not owner marks. Cite this with every calibrated number."
+)
+
+
+def marks_kind(marks: list[Mark]) -> str:
+    n = sum(m.proxy for m in marks)
+    if n == 0:
+        return "Owner marks"
+    return "Proxy marks" if n == len(marks) else f"Marks ({n} proxy, {len(marks) - n} owner)"
+
+
 def report(marks: list[Mark], labels: dict[str, str], judge_model: str) -> tuple[str, bool]:
     tune, val = split(marks)
     a_all, a_tune, a_val = agreement(marks, labels), agreement(tune, labels), agreement(val, labels)
@@ -157,8 +172,9 @@ def report(marks: list[Mark], labels: dict[str, str], judge_model: str) -> tuple
     L = [
         f"# Judge calibration: {judge_model}",
         "",
-        f"- Owner marks: {len(marks)} (J {sum(m.mark == 'J' for m in marks)}, "
+        f"- {marks_kind(marks)}: {len(marks)} (J {sum(m.mark == 'J' for m in marks)}, "
         f"D {sum(m.mark == 'D' for m in marks)}, N {sum(m.mark == 'N' for m in marks)}).",
+        *([PROXY_NOTE] if any(m.proxy for m in marks) else []),
         f"- **Validation half: {a_val['agree']} / {a_val['n']} = {a_val['rate']:.0%}** "
         f"(target {TARGET:.0%}: {'met' if ok else 'NOT met'}). 95% lower bound on the true "
         f"agreement: {lower_bound(a_val['agree'], a_val['n']):.0%}"

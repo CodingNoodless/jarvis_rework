@@ -13,6 +13,14 @@ from scripts.bench.config import REPO_ROOT
 REAL = REPO_ROOT / "docs" / "benchmarks" / "2026-11-30-judge-review-fast-v03.md"
 
 
+def _unmarked() -> str:
+    """The real review file with every mark cleared, as rendered (it now holds proxy marks)."""
+    lines = REAL.read_text(encoding="utf-8").splitlines()
+    for it in mr.parse(lines):
+        lines[it.call_line] = "- **Your call:**"
+    return "\n".join(lines) + "\n"
+
+
 def test_parses_every_item_of_the_real_file() -> None:
     items = mr.parse(REAL.read_text(encoding="utf-8").splitlines())
     assert len(items) == 110
@@ -46,7 +54,7 @@ def test_labels_resolve_by_unique_prefix() -> None:
 
 def test_marks_save_and_calibrate_reads_them(tmp_path: Path) -> None:
     f = tmp_path / "review.md"
-    raw = REAL.read_text(encoding="utf-8")
+    raw = _unmarked()
     f.write_text(raw, encoding="utf-8", newline="")
     lines = raw.splitlines()
     items = mr.parse(lines)
@@ -64,7 +72,7 @@ def test_key_loop_marks_skips_goes_back_and_resumes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     f = tmp_path / "review.md"
-    f.write_text(REAL.read_text(encoding="utf-8"), encoding="utf-8")
+    f.write_text(_unmarked(), encoding="utf-8")
     order = [x.name for x in mr.order(mr.parse(f.read_text(encoding="utf-8").splitlines()))]
     keys = iter(["j", "n", "s", "b", "d", "q"])
     typed = iter(["nonsense", "dod"])  # an invalid label first, then a prefix
