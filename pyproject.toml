@@ -55,7 +55,8 @@ pythonVersion = "3.12"
 typeCheckingMode = "standard"
 strict = ["core", "policy", "gateway", "memory"]
 include = ["core", "gateway", "voice", "tools", "policy", "memory", "skills", "edge", "evals", "scripts", "tests"]
-exclude = ["evals/hidden", "**/__pycache__", ".venv"]
+# scripts/train runs in its own venv (torch, peft): type-checked there, not here.
+exclude = ["evals/hidden", "**/__pycache__", ".venv", "scripts/train"]
 venvPath = "."
 venv = ".venv"
 

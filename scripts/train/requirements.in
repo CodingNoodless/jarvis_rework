@@ -1,0 +1,8 @@
+# QLoRA training env (O26 / D44). Lives in %JARVIS_DATA_DIR%\training\.venv, never in the Core venv.
+--extra-index-url https://download.pytorch.org/whl/cu126
+torch==2.14.1+cu126
+transformers
+peft
+bitsandbytes
+accelerate
+datasets
