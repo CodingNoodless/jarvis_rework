@@ -477,7 +477,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O31 Approve the persona LoRA v1 holdout sample
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open: adapter v1 not accepted (D46); the owner's holdout corrections (rejected ids) are pending and go into data v2 as `upload/exclude-ids.txt`. **Session 2 waits for the ids.**
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** approved → **D47** (2026-11-30): no individual ids; the owner rejected a pattern instead (unwarranted self-fault lines such as "malfunctioning"), fixed at the source (data v2 filter rule, persona v0.4, a judge label). The rest of the holdout is approved. [session 2026-11-30-08](sessions/2026-11-30-08.md)
 - **File:** `D:\jarvis-data\training\session1\holdout-review.md`: 95 examples, ~5% per kind, never trained on. 19 are marked ⚑ (kept by the filter's rubric-consistency rule although the judge said otherwise).
 - **Context:** [session 1 report](benchmarks/2026-11-30-runpod-session1.md), "Training data" and "Adapter v1 on this PC".
 - **Ask:** approve, or list bad example ids and why.
@@ -525,8 +525,5 @@ Every pending proposal, question or owner task, from the moment it comes up.
   5. Adapter v2 training.
   6. A judged eval of adapter v2.
 - **Estimate:** ~2.1–2.5 h expected, 3 h ceiling. $0.89/h Secure ($2.72 at the ceiling). Total spend after: **$4.52 at most**, under the $9 line; the cost check said go on 2026-11-30.
-- **Needs before go:**
-  1. Your J / D / N marks in `docs/benchmarks/2026-11-30-judge-review-fast-v03.md`.
-  2. Your holdout corrections (O31).
-  3. Go.
+- **Go given** 2026-11-30, with a rubric clarification (offering to explain or advise is an answer in the chat, not a false offer) and the self-fault pattern (D47). **Waiting only on the J / D / N marks being saved** in `docs/benchmarks/2026-11-30-judge-review-fast-v03.md` (none were in the file, on GitHub or elsewhere on this PC at 2026-11-30; [session 2026-11-30-08](sessions/2026-11-30-08.md)).
 - **Decision in the plan:** the 2507 30B writes data v2 and also judges it (self-judging); see the plan's risks.
