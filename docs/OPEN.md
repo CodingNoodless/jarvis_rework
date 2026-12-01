@@ -537,12 +537,16 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O35 JARVIS doesn't know today's date
 
+- **Closed 2026-12-01 → D50** (approved: a date, time and time zone block after the cached persona every turn; measure the first-token cost).
+
 - **Opened:** 2026-12-01 · **Owner:** Rohit (approve the fix) · **Status:** open (proposal)
 - **Found in:** spot-check S3 (D75). "Who won the Monaco Grand Prix this year" → `web_search("Monaco Grand Prix 2024 winner")` when it is 2026. Nothing in the system prompt gives the date, so the model falls back on its training year. Persona rule "never state live facts without a tool" stops it *saying* a date, but not using a wrong one inside tool arguments.
 - **Proposal:** the Core puts the current local date (and time zone) in the system prompt each turn, as a short line after the persona. Add a tools-eval case for "this year / today / tomorrow" queries. Voice cost is a few tokens; it would be measured with the latency benchmark before merging.
 - **Not in session 2:** session 2's eval keeps today's prompt so its numbers compare with session 1.
 
 ## O36 Proactive help: put commands and steps on screen without being asked
+
+- **Closed 2026-12-01 → D51** (not new scope: part of the Phase 1 HUD item, noted in STATUS).
 
 - **Opened:** 2026-12-01 · **Owner:** Rohit (where it goes in the plan) · **Status:** open (question)
 - **Rohit, spot-check S6 / S8:**
@@ -556,6 +560,8 @@ Every pending proposal, question or owner task, from the moment it comes up.
 - **Question:** is this a Phase 1 item (the HUD is in the stack), or a later phase / backlog? Ground rule 1 means I don't build it until you place it. Session 2's data can't teach it: the tool doesn't exist.
 
 ## O37 The 2507 judge fails calibration at 40%: how to get a trustworthy judge
+
+- **Closed 2026-12-01 → D49** (hybrid: Claude as the measurement judge, a split local judge as the filter).
 
 - **Opened:** 2026-12-01 · **Owner:** Rohit · **Status:** open (decision)
 - **Facts:**

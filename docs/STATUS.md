@@ -42,6 +42,7 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
   - Design note: the dispatcher rejects any call naming a tool that isn't registered and executes nothing for it (D33).
 - [ ] Starter tools: time, weather, web search, open app, timers/alarms/reminders, media control.
 - [ ] Minimal desktop HUD (Tauri): live transcript, status, listening indicator.
+  - Includes D51 (owner, 2026-12-01; PLAN "output fits the device"): when a reply contains commands, code or multi-step instructions, JARVIS speaks a short version and pushes the full text to the HUD unasked.
 - [ ] Ray-Ban Meta glasses work as a Bluetooth headset for the voice loop (Lens v0). Glasses clips are owner task [O4](OPEN.md#o4-record-glasses-hfp-clips).
 - [ ] Eval suite v0: 50-question set (tool use, persona, latency) + refusal test set.
   - Starter sets exist: 30 tool cases, 20 refusal items, 10 quality prompts (commit `bb3e0de`).
