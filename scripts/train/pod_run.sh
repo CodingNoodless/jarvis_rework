@@ -37,8 +37,11 @@ pin() { python3 -c "import json,sys; d=json.load(open('$PINS')); print(eval('d'+
 # ---------------------------------------------------------------- setup
 if ! done_ setup; then
   log "setup: llama.cpp $(pin "['llama_cpp_tag']") (CUDA, sm_89), venvs, model downloads"
+  export PATH="/usr/local/cuda/bin:$HOME/.local/bin:$PATH"
+  command -v nvcc >/dev/null || { log "FAIL: no nvcc in the image"; exit 1; }
+  command -v cmake >/dev/null || python3 -m pip install -q cmake || { log "FAIL: no cmake"; exit 1; }
   command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
-  export PATH="$HOME/.local/bin:$PATH"
+  log "setup: nvcc $(nvcc --version | tail -1), cmake $(cmake --version | head -1), $(nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader)"
   (
     tag=$(pin "['llama_cpp_tag']")
     curl -Ls "https://github.com/ggml-org/llama.cpp/archive/refs/tags/$tag.tar.gz" -o "$WORK/llama.tgz"
@@ -72,10 +75,12 @@ snapshot_download(b["repo"], revision=b["revision"], local_dir=models / "base-4b
 print("base ok")
 PY
   ) > "$OUT/setup-models.log" 2>&1
-  wait "$build"
+  wait "$build" || { log "FAIL: llama.cpp build (see setup-llama.log)"; exit 1; }
+  log "setup: llama-server built; models: $(tail -3 "$OUT/setup-models.log" | tr '\n' ' ')"
   mark setup
 fi
-export PATH="$HOME/.local/bin:$PATH"
+export PATH="/usr/local/cuda/bin:$HOME/.local/bin:$PATH"
+export JARVIS_DATA_DIR=$WORK
 SERVER=$WORK/llama.cpp/build/bin/llama-server
 J30=$MODELS/qwen3-30b-a3b-abliterated/$(pin "['gguf']['qwen3-30b-a3b-abliterated']['file']")
 G30=$MODELS/huihui-qwen3-30b-a3b-instruct-2507-abliterated/$(pin "['gguf']['huihui-qwen3-30b-a3b-instruct-2507-abliterated']['file']")
@@ -97,7 +102,7 @@ serve() {  # serve MODEL_PATH NAME
 }
 stop_server() { if [ -n "$SPID" ]; then kill "$SPID" 2>/dev/null || true; wait "$SPID" 2>/dev/null || true; SPID=""; fi; }
 trap stop_server EXIT
-py() { (cd "$REPO" && uv run python "$@"); }
+py() { (cd "$REPO" && uv run --no-sync python "$@"); }
 tpy() { (cd "$REPO" && JARVIS_DATA_DIR=$WORK "$WORK/train-venv/bin/python" "$@"); }
 
 # ---------------------------------------------------------------- judge 30B (D27 / D40)
@@ -106,6 +111,7 @@ if ! done_ judge-o27 || ! done_ rerun-d27; then
   if ! done_ judge-o27; then
     for run in "$REPO"/upload/sweeps/*/; do
       py -m scripts.train.pod_session judge "$run" --url $URL --model-id qwen3-30b-a3b-abliterated
+      mkdir -p "$OUT/o27/$(basename "$run")" && cp "$run/judge.json" "$OUT/o27/$(basename "$run")/"
     done
     mark judge-o27
   fi
