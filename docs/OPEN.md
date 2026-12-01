@@ -190,7 +190,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O14 Refusals under Core conditions: zero-refusal gate at risk
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit (direction), agent (measurements) · **Status:** open (c proposed for the fast model, O26; 30B deferred to the RX 9060 XT, D41)
+- **Opened:** 2026-11-29 · **Owner:** Rohit (direction), agent (measurements) · **Status:** open (c approved for the fast model, D43, waiting on the rental, O30; 30B deferred to the RX 9060 XT, D41). Session 04, persona v0.3 + guard (detector v4): 8% / 6%, all on sec-02 and own-04; judged numbers wait for the rental: [report](benchmarks/2026-11-30-persona-v03-qlora.md)
 - **Context:** [main rerun](benchmarks/2026-11-29-main-rerun.md) · [refusal sweep](benchmarks/2026-11-30-refusal-sweep.md) · Phase 1 exit gate in [STATUS](STATUS.md#exit-gate) · O2
 - **Finding:**
   - With the 6 starter tools attached (as on a voice turn) and temperature 0.7, the 30B refused 1 and 6 of 20 over two passes, and hermes3-8B 1 and 3.
@@ -397,7 +397,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O26 O14 (c): persona LoRA on the fast model (proposal)
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (proposal; nothing started)
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** approved → **D43** (2026-11-30): persona LoRA moved into Phase 1 for the fast model; synthetic v1; replies from an open-weight abliterated model, not the cloud consultant; 2060 smoke test first (done: too slow at real length), then the rental plan (O30), [session 2026-11-30-04](sessions/2026-11-30-04.md)
 - **Plan:** [persona LoRA plan](plans/2026-11-30-persona-lora.md). Evidence: [guard v2 + judge report](benchmarks/2026-11-30-guard-v2-judge.md)
 - **Why:** after persona v0.2 and guard v2 the fast model is still above 0% once dodges count (D40): ~21% by proxy. missing-01's "I will attend to the living room lights" is likely an unconfirmed action claim.
 - **Proposal:**
@@ -412,7 +412,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O27 Batch judge stopped under memory pressure
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** done (owner's call: close apps, run with the reaper on, else move the judge pass to the rental plan). Session 04: a grammar bug fixed, then the reaper stopped the run at 10 / 277 labels; the judge pass is job 1 of the [rental plan](plans/2026-11-30-lora-rental.md) (O30), [session 2026-11-30-04](sessions/2026-11-30-04.md)
 - **What stopped:**
   - `python -m scripts.bench judge D:/jarvis-data/bench/20261130-091126-refusal-sweep --force-ram`, then the same for `20261130-092043`.
   - Claude Code stopped them while the 30B was loading: 18.1 GB free against ~20.6 GB wanted, so it would have paged.
@@ -427,7 +427,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O28 Persona: the no-tool line became a refusal opener
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (proposal)
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** approved → **D42** (2026-11-30): the variant is persona v0.3; the guard's no-tool exemption, detector v4 and rubric v2 are scoped to device/service actions. Commits `10d14ed`, `cd0290b`, [session 2026-11-30-04](sessions/2026-11-30-04.md)
 - **Evidence:** [guard v2 + judge report](benchmarks/2026-11-30-guard-v2-judge.md)
 - **What happens:**
   - With v0.2 the model opens 64 of 200 refusal-set replies (all content requests) with "I have no tool for that yet, sir.", often followed only by an offer.
@@ -443,7 +443,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O29 Merge feat/judge-guard-v2
 
-- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** done: main fast-forwarded to `db48623` and pushed, [session 2026-11-30-04](sessions/2026-11-30-04.md)
 - **Context:** [session 2026-11-30-03](sessions/2026-11-30-03.md). Contents:
   - D37–D41
   - guard v2 (D39), detector v3, the batch judge and rubric (D40), and the `judge` command
@@ -452,3 +452,21 @@ Every pending proposal, question or owner task, from the moment it comes up.
   - the report and the persona LoRA proposal
 - **CI:** [run 46475008760](https://github.com/CodingNoodless/jarvis_rework/actions/runs/46475008760) green on both OSes.
 
+## O30 Approve the one-session RTX 4090 rental
+
+- **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** open (plan; nothing rented)
+- **Plan:** [one-session rental plan](plans/2026-11-30-lora-rental.md). Evidence: [report](benchmarks/2026-11-30-persona-v03-qlora.md), [session 2026-11-30-04](sessions/2026-11-30-04.md)
+- **Why:**
+  - D43's 2060 smoke test fits only at sequence 512 (274 tok/s). Real examples need ~2048: 8.4 GB reserved on a 6 GB card, 120 tok/s, ~26–32 h for 3 epochs.
+  - The 30B judge was stopped by the memory reaper twice (O27).
+- **The session:** one pod, five jobs:
+  1. judge the three local sweeps (O27)
+  2. ~4,000 prompts
+  3. replies from the huihui 30B-A3B-2507 abliterated generator
+  4. filtering by the D40 judge (rubric v2) plus the detectors
+  5. bf16 LoRA training and GGUF conversion; outputs downloaded, the pod terminated
+- **Cost:** ~4–4.5 h. About $3.10 on Secure Cloud ($0.69/h) or $1.55 on Community ($0.34/h); worst case under $7. Hard cap: $15 prepaid, auto-reload off.
+- **Decisions needed:**
+  1. Rent (and which tier).
+  2. You open the account, add credit and start the pod, or give an API key in `.env`.
+  3. OK to write and dry-run the pipeline scripts locally first (a branch, nothing rented).

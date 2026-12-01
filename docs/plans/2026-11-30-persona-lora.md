@@ -1,6 +1,6 @@
 # Proposal: persona LoRA on the fast model, moved into Phase 1 (O14 step c)
 
-- **Status:** proposal for Rohit ([O26](../OPEN.md#o26-o14-c-persona-lora-on-the-fast-model-proposal)). Nothing is started, downloaded or trained.
+- **Status:** approved → D43 (2026-11-30), with the owner's changes: synthetic v1, replies from an open-weight abliterated model (not the cloud consultant), a 5% holdout for the owner. The 2060 smoke test was too slow at real length, so training goes to the [one-session rental plan](2026-11-30-lora-rental.md) (O30).
 - **Scope:** the fast model only, the huihui Qwen3-4B-Instruct-2507 abliterated build (D37). The 30B waits for the RX 9060 XT (D41).
 - **Session:** [2026-11-30-03](../sessions/2026-11-30-03.md) · Evidence: [guard v2 + judge report](../benchmarks/2026-11-30-guard-v2-judge.md)
 

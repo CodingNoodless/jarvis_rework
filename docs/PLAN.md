@@ -491,7 +491,7 @@ JARVIS runs an uncensored model: it does not refuse your requests, lecture you, 
 **How to get there**
 
 1. **Base model:** the strongest open-weight model your hardware runs, in an abliterated version (its built-in refusal behavior removed) or a steerable fine-tune built to follow the system prompt, such as the Hermes or Dolphin families. Re-pick at each phase.
-2. **Persona fine-tune:** a LoRA trained on your own conversations to strip leftover hedging, disclaimers and "as an AI" phrasing.
+2. **Persona fine-tune:** a LoRA trained on your own conversations to strip leftover hedging, disclaimers and "as an AI" phrasing. *(2026-11-30, D43: the first persona LoRA moves into Phase 1 for the fast model, trained on synthetic data; the Night Shift retrains it on your own conversations later.)*
 3. **Refusal test set:** about 200 legitimate requests that stock models often refuse — security testing on your own network, frank medical, legal and drug-safety questions, dark fiction, picking your own locks. Target: zero refusals, rerun on every model or fine-tune upgrade, and any regression blocks the upgrade.
 4. **No content filter** anywhere in the pipeline: no moderation model, no keyword blocklist, no legality check.
 
