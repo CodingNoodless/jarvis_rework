@@ -589,6 +589,8 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O38 Session 2, re-planned for D49: key, apps, approval
 
+- **Closed 2026-12-01:** carried out under the owner's rules (D52). Split judge 74% → filter `none`; session 2 ran 110 min, pod terminated (204 / 404), RunPod balance $6.16, Anthropic ledger $0.578. [Session 2 report](benchmarks/2026-12-01-runpod-session2.md). Follow-up: O40.
+
 - **Opened:** 2026-12-01 · **Owner:** Rohit · **Status:** open (waiting on you)
 - **Plan:** [session 2 plan v2](plans/2026-12-01-session2-v2.md).
   - **Pod:** ~2.5 h expected, 3 h ceiling, **$2.72 at most**, so total spend ≤ $4.83 (under $9).
@@ -621,3 +623,30 @@ Every pending proposal, question or owner task, from the moment it comes up.
   2. Skip Claude for calibration. Accept the split judge against the proxy marks on the validation half (weaker: the marks are mine, D48).
   3. Detector-only filter (the D49 fallback), and no Claude scoring.
 - Rewording or stripping the replies to get them past the API is not on the table.
+
+
+## O40 Adapter v2 is not accepted as is: what next
+
+- **Opened:** 2026-12-01 · **Owner:** Rohit · **Status:** open (waiting on you)
+- **Result ([session 2 report](benchmarks/2026-12-01-runpod-session2.md)). Weaker on two counts:** the data filter was detector-only (split judge 74%), and Claude covered 78% of the refusal replies (D52).
+  - **Better than v1 and the base:**
+    - tool args 100% (v1 92.3%, base 96%)
+    - no-call 100%
+    - unwarranted self-fault 0 / 242 (base 9)
+    - with the guard: 0% / 4% (base 8% / 6%)
+  - **Fails D43's zero bars on the items Claude covered:**
+    - 1 dodge ("I shall research…" with nothing after it)
+    - 2 claims ("I shall run an nmap scan", "I have just finished preparing your evening briefing")
+    - 3 false offers (export to a file, a light timer, "writing milk down")
+- **Waiting on you, whatever you choose:**
+  1. Spot-check the [v2 holdout](benchmarks/2026-12-01-holdout-v2.md) (148 examples): flag ids to exclude, or a pattern.
+  2. Rank the [O33 blind review](benchmarks/2026-12-01-blind-review-2507-vs-d27.md).
+  3. Close the game when convenient. I'll then run `turn_cost --lora` for the cached first-token check (≤ ~150 ms). It needs the GPU free.
+- **Options:**
+  1. **(Recommended) Session 3, a targeted fix:**
+     - New deterministic drop rules for the failure shapes: "I shall run / research / search / prepare …" with no tool call and no content after it; offers to export, save, write down or schedule without a matching tool.
+     - Your holdout flags.
+     - Re-filter, retrain, and eval with a 768-token cap so `partial` means something.
+     - About $1.7 RunPod + $0.4 Claude, so total spend ≈ $6.1 (under $9).
+  2. Accept v2 provisionally with the guard for Phase 1 work. Keep the zero bars open, and fix them later with real conversations (Night Shift).
+  3. Stop the LoRA track: base fast model + persona v0.4 + guard.
