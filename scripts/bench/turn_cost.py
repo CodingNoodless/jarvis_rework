@@ -1,6 +1,9 @@
 """D50: first-token cost of the per-turn date/time block on the voice path.
 
-    uv run python -m scripts.bench.turn_cost [--reps 10] [--out FILE]
+    uv run python -m scripts.bench.turn_cost [--reps 10] [--out FILE] [--lora ADAPTER.gguf]
+
+With --lora the fast model is served with that adapter (as on the pod), for the adapter's
+cached first-token check (D43 / session 2 acceptance).
 
 Fast model (D37) on the GPU, persona/persona.md plus the starter tool schemas, as in the persona
 v0.4 cost check (D47). Compares a voice turn without the block and with it, just before the user
@@ -91,6 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--reps", type=int, default=10)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--lora", type=Path, help="serve the fast model with this LoRA adapter")
     a = ap.parse_args(argv)
     cfg, paths = load_config(), get_paths()
     m = next(x for x in cfg.llm if x.id == FAST_MODEL_ID)
@@ -108,12 +112,12 @@ def main(argv: list[str] | None = None) -> int:
         PORT,
         "gpu",
         out.with_suffix(".server.log"),
-        extra_args=m.server_extra_args(),
+        extra_args=(*m.server_extra_args(), *(("--lora", str(a.lora)) if a.lora else ())),
     )
     with server:
         prompt = render(server.url, system, tools)
         result = {
-            "model": m.id,
+            "model": m.id + ("+" + a.lora.name if a.lora else ""),
             "block_example": time_block(datetime.now().astimezone()),
             "reps": a.reps,
             "runs": measure(server.url, system, tools, a.reps),
