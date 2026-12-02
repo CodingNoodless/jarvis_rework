@@ -120,6 +120,8 @@ safetensors==0.8.0
     #   accelerate
     #   peft
     #   transformers
+sentencepiece==0.2.3
+    # via -r requirements.in
 setuptools==84.2.1
     # via torch
 shellingham==1.5.4

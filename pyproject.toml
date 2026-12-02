@@ -60,7 +60,8 @@ strict = ["core", "policy", "gateway", "memory"]
 include = ["core", "gateway", "voice", "tools", "policy", "memory", "skills", "edge", "evals", "scripts", "tests"]
 # These run in the training venv (torch, peft, transformers), not the Core venv.
 exclude = ["evals/hidden", "**/__pycache__", ".venv", "scripts/train/qlora_smoke.py",
-           "scripts/train/train_lora.py", "scripts/train/convert_adapter.py"]
+           "scripts/train/train_lora.py", "scripts/train/convert_adapter.py",
+           "scripts/train/merge_adapter.py"]
 venvPath = "."
 venv = ".venv"
 

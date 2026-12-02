@@ -6,3 +6,4 @@ peft
 bitsandbytes
 accelerate
 datasets
+sentencepiece  # convert_hf_to_gguf imports it for Qwen3 before its BPE fallback (merge_adapter)
