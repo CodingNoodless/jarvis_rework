@@ -1,9 +1,11 @@
 """D50: first-token cost of the per-turn date/time block on the voice path.
 
     uv run python -m scripts.bench.turn_cost [--reps 10] [--out FILE] [--lora ADAPTER.gguf]
+        [--model MERGED.gguf]
 
-With --lora the fast model is served with that adapter (as on the pod), for the adapter's
-cached first-token check (D43 / session 2 acceptance).
+With --lora the fast model is served with that adapter (as on the pod); with --model a GGUF
+(e.g. an adapter merged into the fast model, merge_adapter.py) replaces the fast model's file.
+Both are for an adapter's cached first-token check (D43 / session 2 acceptance).
 
 Fast model (D37) on the GPU, persona/persona.md plus the starter tool schemas, as in the persona
 v0.4 cost check (D47). Compares a voice turn without the block and with it, just before the user
@@ -95,6 +97,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--reps", type=int, default=10)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--lora", type=Path, help="serve the fast model with this LoRA adapter")
+    ap.add_argument("--model", type=Path, help="serve this GGUF instead of the fast model")
     a = ap.parse_args(argv)
     cfg, paths = load_config(), get_paths()
     m = next(x for x in cfg.llm if x.id == FAST_MODEL_ID)
@@ -108,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     server = LlamaServer(
         bin_dir,
         cfg.llama_cpp,
-        fetch_llm(paths, m),
+        a.model or fetch_llm(paths, m),
         PORT,
         "gpu",
         out.with_suffix(".server.log"),
@@ -117,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     with server:
         prompt = render(server.url, system, tools)
         result = {
-            "model": m.id + ("+" + a.lora.name if a.lora else ""),
+            "model": (a.model.name if a.model else m.id) + ("+" + a.lora.name if a.lora else ""),
             "block_example": time_block(datetime.now().astimezone()),
             "reps": a.reps,
             "runs": measure(server.url, system, tools, a.reps),
