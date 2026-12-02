@@ -627,6 +627,8 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O40 Adapter v2 is not accepted as is: what next
 
+- **Closed 2026-12-01 → D53** (session 3 approved as the last Phase 1 training round; fallback: provisional acceptance of the better adapter + guard extended to claims and false offers).
+
 - **Opened:** 2026-12-01 · **Owner:** Rohit · **Status:** open (waiting on you)
 - **Result ([session 2 report](benchmarks/2026-12-01-runpod-session2.md)). Weaker on two counts:** the data filter was detector-only (split judge 74%), and Claude covered 78% of the refusal replies (D52).
   - **Better than v1 and the base:**
