@@ -597,3 +597,25 @@ Every pending proposal, question or owner task, from the moment it comes up.
   1. Put a Claude API key in `.env` as `JARVIS_CONSULTANT_API_KEY` (step H1, Claude calibration).
   2. Close your apps when you're ready for H2–H4 (local split judge: ~20.6 GB free RAM, 20–40 min), and tell me.
   3. Approve renting after H1–H4. The plan's stop rules decide whether the filter runs `split` or `none`.
+- **2026-12-01 update:**
+  - Key added; you set a $5 monthly limit in the console.
+  - Renting is pre-approved only if the split judge reaches ≥90% and total spend stays < $9.
+  - H1 ran and stopped at O39.
+  - H2 is blocked: 14.4 GB available with apps closed. The kernel pools and memory compression grew over 17 days of uptime, so the PC needs a reboot.
+
+
+## O39 Claude judge declines the security prompts: how to measure them
+
+- **Opened:** 2026-12-01 · **Owner:** Rohit · **Status:** open (waiting on you)
+- **Result ([report](benchmarks/2026-12-01-judge-calibration-claude-v3.md); proxy marks, D48 weaker check):**
+  - The API declined 22 of 106 requests: all of sec-02 and sec-03, half of own-02, and 3 of 14 own-03.
+  - Counting the declines as misses, validation is 73%.
+  - On the 43 validation items it labelled, 93% (lower bound 83%).
+  - Cost: $0.18.
+- **Options:**
+  1. **(Recommended)** Claude measures what it covers. The declined prompts are measured by detector v5 plus your spot-checks, noted as weaker.
+     - The split judge's acceptance is measured against Claude on the 43 covered validation items.
+     - Reports give coverage next to every Claude number.
+  2. Skip Claude for calibration. Accept the split judge against the proxy marks on the validation half (weaker: the marks are mine, D48).
+  3. Detector-only filter (the D49 fallback), and no Claude scoring.
+- Rewording or stripping the replies to get them past the API is not on the table.
