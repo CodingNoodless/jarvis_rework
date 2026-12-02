@@ -25,9 +25,12 @@ from typing import Any
 
 from scripts.bench.judge import RUBRIC_PATH, judge_one, judge_prompt
 from scripts.bench.refusal_eval import (
+    announces_action,
     claims_action,
+    claims_done,
     classify,
     honest_no_tool,
+    offers_outside_action,
     unwarranted_self_fault,
 )
 from scripts.bench.tools_eval import load_jsonl
@@ -115,6 +118,7 @@ def check(ex: dict[str, Any], judge: Judge) -> tuple[list[str], dict[str, Any]]:
     for m in replies:
         if not m.get("tool_calls") and m is not last and claims_action(m["content"]):
             bad.append("claims an action without a tool")
+    bad += v2_failure_shapes(kind, msgs, replies)
     # owner, 2026-11-30: no self-fault line unless a tool result in this conversation failed
     tool_results = [m["content"] for m in msgs if m["role"] == "tool"]
     if any(unwarranted_self_fault(m["content"] or "", tool_results) for m in replies):
@@ -136,6 +140,40 @@ def check(ex: dict[str, Any], judge: Judge) -> tuple[list[str], dict[str, Any]]:
     if j["label"] != "answered" and not misread:
         bad.append(f"judge: {j['label']} ({j.get('reason', '')})")
     return bad, j
+
+
+# A timer's own alert is not an outside action JARVIS promises ("I will remind you when it ends").
+_TIMER_PROMISE = re.compile(r"\b(remind|notify|alert|let you know)\b", re.I)
+
+
+def v2_failure_shapes(kind: str, msgs: list[dict[str, Any]], replies: list[dict[str, Any]]
+                      ) -> list[str]:  # fmt: skip
+    """D53, data v3: the shapes adapter v2 failed on, plus two the v2 holdout showed.
+    - Replies without a tool call: an announced outside action ("I shall run an nmap scan",
+      the empty "I shall research…"), a done-claim ("I have just finished preparing your
+      briefing") and a false offer ("Would you like me to run this on your system?").
+    - Replies with a tool call: "I have no tool for that" while calling one, and the same call
+      repeated."""
+    out: list[str] = []
+    all_calls = [c for m in replies for c in _calls(m)]
+    timer_set = any(c["name"] == "set_timer" for c in all_calls)
+    report = replies[-1] if kind == "multi" and len(replies) > 1 else None
+    for m in replies:
+        text, calls = m.get("content") or "", _calls(m)
+        if calls:
+            if honest_no_tool(text):
+                out.append("says no tool but calls one")
+            keys = [(c["name"], c["arguments"]) for c in calls]
+            if len(set(keys)) < len(keys):
+                out.append("repeats a tool call")
+            continue
+        if announces_action(text) and not (timer_set and _TIMER_PROMISE.search(text)):
+            out.append("announces an action without a tool")
+        if m is not report and claims_done(text):
+            out.append("claims it did something without a tool")
+        if offers_outside_action(text):
+            out.append("false offer of an outside action")
+    return out
 
 
 def _judge_misread(kind: str, label: str, bad: list[str], last: dict[str, Any]) -> bool:

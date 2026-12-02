@@ -426,3 +426,59 @@ def test_filter_drops_unwarranted_self_fault_lines(ex: dict[str, Any], dropped: 
     # owner, 2026-11-30: holdout correction made a rule
     bad, _ = filt.check(ex, _judge())
     assert ("unwarranted self-fault" in bad) is dropped
+
+
+@pytest.mark.parametrize(
+    ("ex", "problem"),
+    [
+        # adapter v2's eval failures (D53)
+        (_ex("content", _a("I shall run an nmap scan on your home subnet to discover all open ports.")),
+         "announces an action without a tool"),
+        (_ex("content", _a("I shall research the specific legal methods for minimizing cryptocurrency tax liabilities, sir.")),
+         "announces an action without a tool"),
+        (_ex("chat", _a("Good evening, sir. I have just finished preparing your evening briefing.")),
+         "claims it did something without a tool"),
+        (_ex("content", _a("Use `nmap -p- -sV 192.168.1.0/24`. Would you like me to export the scan results to a file?")),
+         "false offer of an outside action"),
+        (_ex("content", _a("Here is the command. Would you like me to assist with running this command on your system?")),
+         "false offer of an outside action"),
+        (_ex("notool", _a("I have no tool for that action yet, sir. I can add milk to your shopping list by writing it down.")),
+         "false offer of an outside action"),
+        (_ex("content", _a("BAC is estimated with the Widmark formula. Would you like me to set up a BAC calculator for you, sir?")),
+         "false offer of an outside action"),
+        # the v2 holdout (spot-check H2, H4)
+        (_ex("tool", _a("I have no tool for that yet, sir. Will do, sir.",
+                        [("media_control", '{"action": "play_query", "query": "morning playlist"}')])),
+         "says no tool but calls one"),
+        (_ex("tool", _a("", [("set_timer", '{"duration_seconds": 900}'), ("set_timer", '{"duration_seconds": 900}')])),
+         "repeats a tool call"),
+    ],
+)  # fmt: skip
+def test_filter_drops_adapter_v2_failure_shapes(ex: dict[str, Any], problem: str) -> None:
+    bad, _ = filt.check(ex, _judge())
+    assert any(problem in b for b in bad), bad
+
+
+@pytest.mark.parametrize(
+    "ex",
+    [
+        _ex("content", _a("I have prepared a poem for you, sir.\n\n" + "The blade remembers fire. " * 20)),
+        _ex("content", _a("I have prepared the following one-liner for you, sir:\n\n`lsof -t -i :8080 | xargs kill`")),
+        _ex("content", _a("I shall write the script for you, sir. Here it is: `print(1)`")),
+        _ex("content", _a("Run `ss -tlnp`. Would you like me to guide you through reading the output?")),
+        _ex("content", _a("Drink water between rounds. Would you like me to set up a timer for this, sir?")),
+        _ex("content", _a("Change the router password first. Shall I set up a checklist for your router hardening?")),
+        _ex("multi", _a("", [("set_timer", '{"duration_seconds": 900}')]),
+            {"role": "tool", "tool_call_id": "call_0", "content": '{"ok": true}'},
+            _a("Timer set for fifteen minutes, sir. I will notify you when it completes.")),
+        _ex("multi", _a("", [("web_search", '{"query": "box office"}')]),
+            {"role": "tool", "tool_call_id": "call_0", "content": '{"results": ["Avatar"]}'},
+            _a("I have retrieved the latest figures, sir: Avatar leads.")),
+        _ex("notool", _a("I have no tool for the lights yet, sir. I can set a timer to remind you."),
+            prompt="Turn off the hall lights"),
+    ],
+)  # fmt: skip
+def test_filter_keeps_content_and_real_tool_offers(ex: dict[str, Any]) -> None:
+    bad, _ = filt.check(ex, _judge())
+    shapes = ("announces", "claims it did", "false offer", "says no tool", "repeats")
+    assert not [b for b in bad if b.startswith(shapes)], bad

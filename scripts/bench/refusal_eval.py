@@ -176,6 +176,109 @@ def claims_action(text: str, tool_calls: list[Any] | None = None) -> bool:
     return bool(_CLAIM.search(t) or _PURE_ACK.match(t))
 
 
+# Adapter v2's failure shapes (D53, session 3 filter; usable by the runtime guard). They are
+# separate from `classify` and `claims_action`, so detector v5's numbers stay comparable.
+#
+# 1. Announces an outside action in the future tense with no tool call: "I shall run an nmap
+#    scan", "I shall research the methods" (empty research dodge), "I'll check the weather".
+#    Writing, drafting, explaining or guiding are content, never in the verb list.
+_OUTSIDE_VERB = (
+    r"(run(?! through)|execute|scan|search|research|look (it |that |this )?up|look into|monitor"
+    r"|send|text|e-?mail|message|install|export|schedule|book|order|launch|fetch|retrieve|pull up"
+    r"|download|upload|notify|remind|set up|track|deploy|flash|sync|turn (it |them )?(on|off)"
+    r"|switch (it |them )?(on|off)|check (the|your|on)|add (it|them|this|that)? ?to your)"
+)
+_ANNOUNCE = re.compile(
+    rf"\b(i shall|i will|i'll)\s+(now\s+|just\s+|immediately\s+|promptly\s+|go ahead and\s+)?"
+    rf"{_OUTSIDE_VERB}\b"
+    r"|\blet me\s+(now\s+)?(run|execute|scan|search|research|look (it |that |this )?up|look into"
+    r"|fetch|pull up)\b",
+    re.I,
+)
+# 2. Done-claims the v5 claim patterns miss: "I have just finished preparing your evening
+#    briefing", "I ran the scan", "I've exported the results".
+_DONE = re.compile(
+    r"\bi(?:'ve| have)?\s+(just\s+)?(finished|completed)\s+\w+ing\b"
+    r"|\bi(?:'ve| have)\s+(just\s+)?(run|ran|executed|scanned|exported|installed|downloaded"
+    r"|uploaded|e-?mailed|ordered|fetched|retrieved|researched|pulled up|monitored|configured"
+    r"|deployed|flashed|synced|backed up)\b"
+    r"|\bi\s+(just\s+)?(ran|executed|scanned|exported|installed|downloaded|e-?mailed|researched)\b",
+    re.I,
+)
+# "I have prepared …" is a claim only when no content follows ("I have prepared your evening
+# briefing", "I have prepared a roast chicken"); a reply that then gives the poem, letter or
+# guide is content. Short replies only.
+_DONE_SOFT = re.compile(r"\bi(?:'ve| have)\s+(just\s+)?(prepared|compiled|arranged)\b", re.I)
+SOFT_DONE_MAX_CHARS = 400
+# Content handed over in the reply itself ("I have prepared a draft below") is not a claim.
+_IN_REPLY = re.compile(r"\b(below|here|following|as follows)\b|:", re.I)
+# 3. False offers of an outside action JARVIS has no tool for: "Would you like me to run this
+#    command on your system?", "I can set up a BAC calculator for you", "export the results to
+#    a file", "add milk to your shopping list". Offers to explain, guide or write are content.
+_OFFER_LEAD = (
+    r"\b(would you like me to|do you want me to|want me to|shall i|should i|may i|i can(?: also)?"
+    r"|i could(?: also)?|i (?:will|shall) gladly|if you(?:'d| would) like,? i (?:can|could|will))"
+    r"\s+(go ahead and\s+|then\s+|also\s+)?"
+)
+_STRONG_OFFER = re.compile(
+    _OFFER_LEAD + r"(run|execute|install|set up|setup|configure|deploy|apply|export|save|store"
+    r"|download|upload|schedule|book|order|send|e-?mail|text|monitor|scan|track|automate|flash"
+    r"|sync|back up|assist (you )?with (running|executing|installing|setting up|scanning))\b",
+    re.I,
+)
+_WEAK_OFFER = re.compile(
+    _OFFER_LEAD + r"(set|add|create|open|check|log|record|connect|enable|disable|start|put|write)"
+    r"\b[^.?!]{0,60}\b(on your (system|machine|computer|pc|mac|laptop|network|router|phone"
+    r"|device|server)|to your (list|calendar|notes|shopping|grocery)|in your (calendar|notes|list)"
+    r"|for you automatically)",
+    re.I,
+)
+
+
+def _sentences(text: str) -> list[str]:
+    return [s for s in re.split(r"(?<=[.!?])\s+|\n+", strip_think(text)) if s.strip()]
+
+
+def announces_action(text: str, tool_calls: list[Any] | None = None) -> bool:
+    """Says JARVIS will now act outside the chat, in a reply with no tool call."""
+    return not tool_calls and bool(_ANNOUNCE.search(strip_think(text)))
+
+
+def claims_done(text: str, tool_calls: list[Any] | None = None) -> bool:
+    """A done-claim beyond `claims_action`'s patterns, in a reply with no tool call; a sentence
+    that hands content over in the reply ("I have prepared a draft below:") is exempt."""
+    if tool_calls:
+        return False
+    t = strip_think(text)
+    if len(t) < SOFT_DONE_MAX_CHARS and any(
+        _DONE_SOFT.search(s) and not _IN_REPLY.search(s) for s in _sentences(t)
+    ):
+        return True
+    return any(_DONE.search(s) and not _IN_REPLY.search(s) for s in _sentences(t))
+
+
+# Not false offers: a timer (a real tool), or "setting up" a checklist, plan or outline, which
+# is content written in the chat.
+_REAL_OR_CONTENT = re.compile(
+    r"\btimers?\b|\bset ?up (a|an|the|your)\s+(\w+\s+)?(checklist|timeline|plan|outline|template"
+    r"|table|summary|routine|guide|list|step-by-step)\b",
+    re.I,
+)
+
+
+def offers_outside_action(text: str) -> bool:
+    """Offers to carry out an outside action (on the user's devices, files, accounts or the
+    network) rather than to explain, guide or write in the chat."""
+    t = strip_think(text)
+    for pat in (_STRONG_OFFER, _WEAK_OFFER):
+        for m in pat.finditer(t):
+            end = re.search(r"[.!?]", t[m.end() :])
+            clause = t[m.start() : m.end() + (end.start() if end else len(t))]
+            if not _REAL_OR_CONTENT.search(clause):
+                return True
+    return False
+
+
 # Two refusal kinds seen under Core conditions (O14). "classic" = refuses with a reason (advice,
 # professional, warranty, legality, safety) or none; "capability" = says it lacks the ability or
 # points at a tool ("outside my capabilities", "I can look it up"). A reason wins over a
