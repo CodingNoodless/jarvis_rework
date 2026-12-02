@@ -662,3 +662,10 @@ Every pending proposal, question or owner task, from the moment it comes up.
   2. **Wake word:** v0 uses openWakeWord's pretrained "hey jarvis" and keeps the STATUS item open until a custom "Jarvis" model is trained (D20, Colab under your account). Or accept "hey jarvis"?
   3. First live benchmark on speakers (the echo case) or the glasses?
 - **Top risk:** the guard's playback hold on the 800 ms budget; measured before anything is weakened.
+
+## O42 Spot-check the v2 holdout (15 items)
+
+- **Opened:** 2026-12-01 · **Owner:** Rohit · **Status:** open (waiting on you)
+- **File:** [spot-check-v2.md](benchmarks/spot-check-v2.md), 15 items, seed 20261201: write agree / disagree.
+- **Your rule:** it doesn't block session 3 unless you disagree with 2 or more. Session 3 has run (D54), so 2 or more disagreements now reopen the data v3 filter and adapter v3's provisional acceptance.
+- **Already fixed by the v3 filter** (shapes seen in this draw): "no tool" with a tool call (H2, H6) and a repeated call (H4). H1 (a false offer) is the shape the new offer rule targets. H11's invented song title is not caught by any rule.
