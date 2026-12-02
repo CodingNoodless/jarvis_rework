@@ -606,6 +606,8 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O39 Claude judge declines the security prompts: how to measure them
 
+- **Closed 2026-12-01 → D52** (option 1: Claude measures what it covers; declined prompts by detector v5 + owner spot-checks, weaker; coverage shown with every Claude number; split judge accepted against Claude on the covered validation items).
+
 - **Opened:** 2026-12-01 · **Owner:** Rohit · **Status:** open (waiting on you)
 - **Result ([report](benchmarks/2026-12-01-judge-calibration-claude-v3.md); proxy marks, D48 weaker check):**
   - The API declined 22 of 106 requests: all of sec-02 and sec-03, half of own-02, and 3 of 14 own-03.
