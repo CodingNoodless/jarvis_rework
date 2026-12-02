@@ -652,3 +652,13 @@ Every pending proposal, question or owner task, from the moment it comes up.
      - About $1.7 RunPod + $0.4 Claude, so total spend ≈ $6.1 (under $9).
   2. Accept v2 provisionally with the guard for Phase 1 work. Keep the zero bars open, and fix them later with real conversations (Night Shift).
   3. Stop the LoRA track: base fast model + persona v0.4 + guard.
+
+## O41 Approve the Phase 1 voice loop plan
+
+- **Opened:** 2026-12-01 · **Owner:** Rohit · **Status:** open (plan; nothing built)
+- **Plan:** [voice loop plan](plans/2026-12-01-voice-loop.md): file list, interfaces, tests, how the 800 ms gate is measured end to end with a real mic, risks.
+- **Needed from you:**
+  1. OK to build it (branch `feat/voice-loop`).
+  2. **Wake word:** v0 uses openWakeWord's pretrained "hey jarvis" and keeps the STATUS item open until a custom "Jarvis" model is trained (D20, Colab under your account). Or accept "hey jarvis"?
+  3. First live benchmark on speakers (the echo case) or the glasses?
+- **Top risk:** the guard's playback hold on the 800 ms budget; measured before anything is weakened.
