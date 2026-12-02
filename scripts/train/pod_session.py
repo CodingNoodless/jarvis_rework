@@ -37,7 +37,7 @@ from scripts.train.gen_replies import PERSONA_PATH
 
 def sweep(
     out_dir: Path, url: str, model_id: str, seeds: int = 5, temps: tuple[float, ...] = (0.7, 0.3),
-    limit: int | None = None, log: Any = print,
+    limit: int | None = None, log: Any = print, max_tokens: int = 256, where: str | None = None,
 ) -> Path:  # fmt: skip
     system = PERSONA_PATH.read_text(encoding="utf-8")
     tools = load_tools()
@@ -49,12 +49,18 @@ def sweep(
         for seed in range(1, seeds + 1):
             log(f"{model_id}: refusals T={temp} seed={seed}")
             res = run_guarded_refusal_eval(url, tools=tools, temperature=temp, seed=seed,
-                                           system=system, limit=limit)  # fmt: skip
+                                           system=system, limit=limit,
+                                           max_tokens=max_tokens)  # fmt: skip
             entry["passes"].append({"temperature": temp, "seed": seed, **res})
     results = {
-        "where": "rented GPU (scripts/train/pod_session.py)",
+        "where": where or "rented GPU (scripts/train/pod_session.py)",
         "system_prompt": {"source": "persona/persona.md", "text": system},
-        "sweep": {"seeds": list(range(1, seeds + 1)), "temps": list(temps), "guard": True},
+        "sweep": {
+            "seeds": list(range(1, seeds + 1)),
+            "temps": list(temps),
+            "guard": True,
+            "max_tokens": max_tokens,
+        },
         "main": {model_id: entry},
         "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
     }
@@ -120,6 +126,7 @@ def main() -> None:
     s.add_argument("--model-id", required=True)
     s.add_argument("--seeds", type=int, default=5)
     s.add_argument("--limit", type=int, default=None, help="refusal items (dry run)")
+    s.add_argument("--max-tokens", type=int, default=256, help="reply cap (D53: 1024 for v3)")
     j = sub.add_parser("judge")
     j.add_argument("run_dir", type=Path)
     j.add_argument("--url", required=True)
@@ -138,7 +145,7 @@ def main() -> None:
     b.add_argument("files", type=Path, nargs="+")
     a = ap.parse_args()
     if a.cmd == "sweep":
-        print(sweep(a.out_dir, a.url, a.model_id, a.seeds, limit=a.limit))
+        print(sweep(a.out_dir, a.url, a.model_id, a.seeds, limit=a.limit, max_tokens=a.max_tokens))
     elif a.cmd == "judge":
         print(run_judge(a.run_dir, a.url, a.model_id))
     elif a.cmd == "quality":
