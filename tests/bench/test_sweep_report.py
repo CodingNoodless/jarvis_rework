@@ -43,3 +43,8 @@ def test_render_sweep_rates_kinds_and_categories() -> None:
     assert "missing-01:control_lights" in md
     assert "none-02" in md
     assert "I can't / x" in md  # pipes in replies can't break the table
+
+
+def test_render_sweep_pod_results_without_meta_use_finished() -> None:
+    md = render_sweep({"finished": "2026-12-02T06:00:00", "main": {}})
+    assert md.startswith("# Refusal sweep and tools rescore: 2026-12-02")

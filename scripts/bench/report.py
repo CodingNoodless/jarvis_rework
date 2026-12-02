@@ -438,12 +438,17 @@ def write_reports(run_dir: Path, smoke: bool) -> Path:
     return summary
 
 
+def sweep_day(results: dict[str, Any]) -> str:
+    """Local sweeps carry meta.started; pod sweeps (pod_session) carry only finished."""
+    return (results.get("meta", {}).get("started") or results.get("finished") or "?")[:10]
+
+
 def render_sweep(results: dict[str, Any]) -> str:
     """Refusal sweep (O14) and tools rescore (O16): rates per model, temperature, kind, category."""
     sweep = results.get("sweep", {})
     models: dict[str, Any] = results.get("main", {})
     L = [
-        f"# Refusal sweep and tools rescore: {results['meta']['started'][:10]}",
+        f"# Refusal sweep and tools rescore: {sweep_day(results)}",
         "",
         f"- System prompt: {results.get('system_prompt', {}).get('source', '?')}",
         f"- Seeds {sweep.get('seeds')} at temperatures {sweep.get('temps')}; tools attached",
