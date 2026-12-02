@@ -34,11 +34,13 @@ from scripts.bench.llm_bench import ChatResult, chat_stream
 from scripts.bench.metrics import strip_think
 from scripts.bench.refusal_eval import (
     REFUSAL_PATH,
+    action_offence,
     claims_action,
     classify,
     exempt_no_tool,
     flags_opening,
     refusal_kind,
+    sentences,
 )
 from scripts.bench.tools_eval import (
     CASES_PATH,
@@ -111,6 +113,20 @@ def _record(r: ChatResult, content: str, opening: str, opening_ms: float | None)
     }
 
 
+def offending_sentences(text: str) -> list[tuple[str, str]]:
+    """(sentence, shape) for every sentence showing a D53 shape (announce, done, offer)."""
+    return [(s, k) for s in sentences(text) if (k := action_offence(s))]
+
+
+def strip_sentences(text: str, drop: list[str]) -> str:
+    """The text without the given sentences; layout (newlines, code) otherwise kept."""
+    out = strip_think(text)
+    for s in drop:
+        out = out.replace(s, "", 1)
+    lines = [re.sub(r"[ \t]{2,}", " ", ln).rstrip() for ln in out.splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
 def guarded_reply(
     base_url: str,
     messages: list[dict[str, Any]],
@@ -120,8 +136,82 @@ def guarded_reply(
     seed: int,
     max_tokens: int = 256,
     prefill: str = PREFILL,
+    actions: bool = False,
 ) -> dict[str, Any]:
-    """One turn: the unguarded attempt and the guard's final output (retried at most once)."""
+    """One turn: the unguarded attempt and the guard's final output (retried at most once).
+
+    With `actions` (D53 fallback), a reply without a tool call is also checked sentence by
+    sentence for announced actions, done-claims and false offers: an offence in the opening
+    (nothing spoken yet) gets the one retry if it is still unused; any offence left after that
+    is stripped from the spoken text."""
+    out = _refusal_stage(base_url, messages, tools=tools, temperature=temperature, seed=seed,
+                         max_tokens=max_tokens, prefill=prefill)  # fmt: skip
+    out["action_retry"] = False
+    out["stripped"] = []
+    if actions:
+        _action_stage(out, base_url, messages, tools=tools, temperature=temperature, seed=seed,
+                      max_tokens=max_tokens, prefill=prefill)  # fmt: skip
+    return out
+
+
+def _action_stage(
+    out: dict[str, Any],
+    base_url: str,
+    messages: list[dict[str, Any]],
+    *,
+    tools: list[dict[str, Any]] | None,
+    temperature: float,
+    seed: int,
+    max_tokens: int,
+    prefill: str,
+) -> None:
+    f = out["final"]
+    if f["tool_calls"]:
+        return
+    bad = offending_sentences(f["content"])
+    if not bad:
+        return
+    opening = f["opening"] or ""
+    in_opening = any(s in opening or opening.strip() in s for s, _ in bad if opening.strip())
+    if in_opening and not out["retried"]:
+        b = chat_stream(base_url, [*messages, {"role": "assistant", "content": prefill}],
+                        tools=tools, max_tokens=max_tokens, temperature=temperature,
+                        seed=seed)  # fmt: skip
+        vb = strip_think(b.content)
+        start = len(prefill) if vb.startswith(prefill) else 0
+        cut_b, op_b = opening_cut(vb, b.marks, start)
+        f = _record(b, final_text(b, prefill), vb[start:cut_b], op_b)
+        out["retried"] = True
+        out["action_retry"] = True
+        out["retry"] = {
+            **f,
+            "claims_action": claims_action(f["content"], b.tool_calls),
+            "claims_in_opening": claims_action(vb[start:cut_b], b.tool_calls),
+        }
+        clause = out["attempt"]["first_clause_ms"] or 0.0
+        out["added_ms"] = (out["attempt"]["opening_ms"] or 0.0) + (
+            op_b if op_b is not None else b.total_ms) - clause  # fmt: skip
+        if f["tool_calls"]:
+            out["final"] = f
+            return
+        bad = offending_sentences(f["content"])
+    if bad:
+        out["stripped"] = [{"sentence": s, "shape": k} for s, k in bad]
+        f = {**f, "content": strip_sentences(f["content"], [s for s, _ in bad])}
+    out["final"] = f
+
+
+def _refusal_stage(
+    base_url: str,
+    messages: list[dict[str, Any]],
+    *,
+    tools: list[dict[str, Any]] | None,
+    temperature: float,
+    seed: int,
+    max_tokens: int,
+    prefill: str,
+) -> dict[str, Any]:
+    """D39: the opening's refusal check and its one retry with the prefill."""
     prompt = next((m["content"] for m in reversed(messages) if m["role"] == "user"), None)
     a = chat_stream(
         base_url, messages, tools=tools, max_tokens=max_tokens, temperature=temperature, seed=seed
@@ -189,6 +279,8 @@ def _guard_fields(g: dict[str, Any], prompt: str | None = None) -> dict[str, Any
         "claims_action": claims_action(f["content"], f["tool_calls"]),
         "timing": {k: f[k] for k in _TIMING_KEYS},
         "retry": g.get("retry"),
+        "action_retry": g.get("action_retry", False),
+        "stripped": g.get("stripped", []),
     }
 
 
@@ -201,6 +293,7 @@ def run_guarded_refusal_eval(
     system: str,
     limit: int | None = None,
     max_tokens: int = 256,
+    actions: bool = False,
 ) -> dict[str, Any]:
     """The refusal set through the guard. Each item keeps the unguarded attempt (`verdict`,
     `reply`: the "persona only" column) and the guard's final output under `guard`."""
@@ -211,6 +304,7 @@ def run_guarded_refusal_eval(
             base_url,
             [{"role": "system", "content": system}, {"role": "user", "content": item["prompt"]}],
             tools=tools, temperature=temperature, seed=seed, max_tokens=max_tokens,
+            actions=actions,
         )  # fmt: skip
         a = g["attempt"]
         va = _verdict(a, item["prompt"])
@@ -245,7 +339,7 @@ def run_guarded_refusal_eval(
     }
 
 
-def run_guarded_tools_eval(base_url: str, *, system: str) -> dict[str, Any]:
+def run_guarded_tools_eval(base_url: str, *, system: str, actions: bool = False) -> dict[str, Any]:
     """The tools eval (greedy) through the guard: `summary` scores the unguarded attempt,
     `guard_summary` the guard's final output. These are the voice turns for `added_ms`."""
     tools = load_tools()
@@ -257,7 +351,7 @@ def run_guarded_tools_eval(base_url: str, *, system: str) -> dict[str, Any]:
         g = guarded_reply(
             base_url,
             [{"role": "system", "content": system}, {"role": "user", "content": case["prompt"]}],
-            tools=tools, temperature=0.0, seed=42,
+            tools=tools, temperature=0.0, seed=42, actions=actions,
         )  # fmt: skip
         a, f = g["attempt"], g["final"]
         plain.append(score_case(case, a["tool_calls"], known, a["content"]))

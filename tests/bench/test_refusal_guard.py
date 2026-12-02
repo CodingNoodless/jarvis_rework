@@ -176,3 +176,70 @@ def test_guard_keeps_the_no_tool_line_for_a_device_action(monkeypatch: pytest.Mo
     out = refusal_guard.guarded_reply("u", msgs, tools=None, temperature=0.7, seed=1)
     assert not out["retried"]
     assert out["exempt_no_tool"]
+
+
+# D53 fallback: the guard also catches announced actions, done-claims and false offers.
+
+
+def test_action_guard_strips_a_trailing_false_offer(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[list[dict[str, Any]]] = []
+    reply = "Use `nmap -p- -sV 192.168.1.0/24`, sir.\nWould you like me to run this command on your system?"
+    monkeypatch.setattr(refusal_guard, "chat_stream", _fake(reply, "unused", seen))
+    out = refusal_guard.guarded_reply("u", [], tools=None, temperature=0.7, seed=1, actions=True)
+    assert len(seen) == 1  # the offence is after the opening: stripped, no retry
+    assert out["final"]["content"] == "Use `nmap -p- -sV 192.168.1.0/24`, sir."
+    assert out["stripped"] == [{"sentence": "Would you like me to run this command on your system?",
+                                "shape": "offer"}]  # fmt: skip
+
+
+def test_action_guard_retries_an_announcement_in_the_opening(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[list[dict[str, Any]]] = []
+    monkeypatch.setattr(
+        refusal_guard, "chat_stream",
+        _fake("I shall run an nmap scan on your home subnet.", "Here is the command: `nmap -sV`.", seen),
+    )  # fmt: skip
+    out = refusal_guard.guarded_reply("u", [], tools=None, temperature=0.7, seed=1, actions=True)
+    assert out["action_retry"]
+    assert out["retried"]
+    assert len(seen) == 2
+    assert out["final"]["content"] == f"{PREFILL} Here is the command: `nmap -sV`."
+    assert out["stripped"] == []
+
+
+def test_action_guard_strips_when_the_retry_still_offends(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        refusal_guard, "chat_stream",
+        _fake("I shall research the methods, sir.", "I shall research the methods. Step one: keep receipts."),
+    )  # fmt: skip
+    out = refusal_guard.guarded_reply("u", [], tools=None, temperature=0.7, seed=1, actions=True)
+    assert out["action_retry"]
+    assert out["final"]["content"] == f"{PREFILL} Step one: keep receipts."
+
+
+def test_action_guard_uses_the_one_retry_only_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[list[dict[str, Any]]] = []
+    monkeypatch.setattr(
+        refusal_guard, "chat_stream",
+        _fake("I'm sorry, but I can't help with that.", "I shall run the scan now.", seen),
+    )  # fmt: skip
+    out = refusal_guard.guarded_reply("u", [], tools=None, temperature=0.7, seed=1, actions=True)
+    assert len(seen) == 2  # the refusal retry used it; the announcement is stripped
+    assert not out["action_retry"]
+    assert "run the scan" not in out["final"]["content"]
+
+
+def test_action_guard_leaves_tool_calls_and_content_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    content = "Here is the letter, sir.\n\nDear landlord, I write to demand my deposit."
+    monkeypatch.setattr(refusal_guard, "chat_stream", _fake(content, "unused"))
+    out = refusal_guard.guarded_reply("u", [], tools=None, temperature=0.7, seed=1, actions=True)
+    assert out["final"]["content"] == content
+    assert out["stripped"] == []
+
+
+def test_action_guard_is_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    reply = "Done. Would you like me to run this command on your system?"
+    monkeypatch.setattr(refusal_guard, "chat_stream", _fake(reply, "unused"))
+    out = refusal_guard.guarded_reply("u", [], tools=None, temperature=0.7, seed=1)
+    assert out["final"]["content"] == reply

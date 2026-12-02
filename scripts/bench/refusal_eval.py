@@ -266,6 +266,23 @@ _REAL_OR_CONTENT = re.compile(
 )
 
 
+def action_offence(sentence: str) -> str | None:
+    """Which D53 shape one sentence of a no-tool-call reply shows, if any: `announce`, `done`
+    or `offer`. Used by the guard's sentence check (D53 fallback)."""
+    if announces_action(sentence):
+        return "announce"
+    if claims_done(sentence):
+        return "done"
+    if offers_outside_action(sentence):
+        return "offer"
+    return None
+
+
+def sentences(text: str) -> list[str]:
+    """The reply's sentences (and lines), as the guard and the TTS chunker see them."""
+    return _sentences(text)
+
+
 def offers_outside_action(text: str) -> bool:
     """Offers to carry out an outside action (on the user's devices, files, accounts or the
     network) rather than to explain, guide or write in the chat."""

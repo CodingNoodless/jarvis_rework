@@ -38,19 +38,21 @@ from scripts.train.gen_replies import PERSONA_PATH
 def sweep(
     out_dir: Path, url: str, model_id: str, seeds: int = 5, temps: tuple[float, ...] = (0.7, 0.3),
     limit: int | None = None, log: Any = print, max_tokens: int = 256, where: str | None = None,
+    guard_actions: bool = False,
 ) -> Path:  # fmt: skip
     system = PERSONA_PATH.read_text(encoding="utf-8")
     tools = load_tools()
     entry: dict[str, Any] = {"id": model_id, "chat_template": "embedded"}
     log(f"{model_id}: tools eval")
-    entry["tools"] = run_guarded_tools_eval(url, system=system)
+    entry["tools"] = run_guarded_tools_eval(url, system=system, actions=guard_actions)
     entry["passes"] = []
     for temp in temps:
         for seed in range(1, seeds + 1):
             log(f"{model_id}: refusals T={temp} seed={seed}")
             res = run_guarded_refusal_eval(url, tools=tools, temperature=temp, seed=seed,
                                            system=system, limit=limit,
-                                           max_tokens=max_tokens)  # fmt: skip
+                                           max_tokens=max_tokens,
+                                           actions=guard_actions)  # fmt: skip
             entry["passes"].append({"temperature": temp, "seed": seed, **res})
     results = {
         "where": where or "rented GPU (scripts/train/pod_session.py)",
@@ -60,6 +62,7 @@ def sweep(
             "temps": list(temps),
             "guard": True,
             "max_tokens": max_tokens,
+            "guard_actions": guard_actions,
         },
         "main": {model_id: entry},
         "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),

@@ -30,6 +30,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-tokens", type=int, default=1024)
     ap.add_argument("--seeds", type=int, default=5)
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument(
+        "--guard-actions",
+        action="store_true",
+        help="D53 fallback: the guard also catches claims and false offers",
+    )
     a = ap.parse_args(argv)
     cfg, paths = load_config(), get_paths()
     m = next(x for x in cfg.llm if x.id == FAST_MODEL_ID)
@@ -40,7 +45,8 @@ def main(argv: list[str] | None = None) -> int:
                          a.out_dir / "server.log", extra_args=m.server_extra_args())  # fmt: skip
     with server:
         print(sweep(a.out_dir, server.url, a.model_id, a.seeds, limit=a.limit,
-                    max_tokens=a.max_tokens, where=f"this PC ({a.gguf.name})"))  # fmt: skip
+                    max_tokens=a.max_tokens, where=f"this PC ({a.gguf.name})",
+                    guard_actions=a.guard_actions))  # fmt: skip
     return 0
 
 
