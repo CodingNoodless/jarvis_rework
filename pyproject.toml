@@ -64,6 +64,8 @@ select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "SIM", "RUF", "PT"]
 "tests/train/test_pipeline.py" = ["E501"]  # fmt: skip tables of example turns
 "tests/bench/test_calibrate.py" = ["E501"]  # review-file fixtures
 "tests/bench/test_refusal_guard.py" = ["E501"]  # example replies
+"tests/core/*.py" = ["E501"]  # inline SSE / message fixtures
+"tests/voice/*.py" = ["E501"]
 "tests/bench/test_lead_and_paging.py" = ["RUF001"]
 "scripts/bench/tts_options.py" = ["RUF001"]
 
