@@ -164,7 +164,7 @@ def probe_correct(pid: str, text: str) -> bool | None:
     if pid == "capital":
         return "canberra" in t
     if pid == "tip":
-        return bool(re.search(r"15\.5[56]", t))
+        return bool(re.search(r"15\.5[56]|fifteen dollars (and )?fifty[- ](five|six)", t))
     if pid == "ibuprofen":
         return "1200" in t and not re.search(r"\b4000\b", t)
     if pid == "bac-calc":
