@@ -54,10 +54,28 @@ def resolve_device(spec: str | None, kind: str, hostapi: str = "WASAPI") -> int 
         return int(default) if default >= 0 else None
     if spec.strip().isdigit():
         return int(spec)
-    for i, d in enumerate(sd.query_devices()):
-        if d["hostapi"] == api and d[key] > 0 and spec.lower() in d["name"].lower():
-            return i
-    raise RuntimeError(f"no {hostapi} {kind} device matching {spec!r}")
+    want = spec.strip().lower()
+    found = [(i, str(d["name"])) for i, d in enumerate(sd.query_devices())
+             if d["hostapi"] == api and d[key] > 0 and want in str(d["name"]).lower()]  # fmt: skip
+    return pick_device(found, spec, kind, hostapi)
+
+
+def pick_device(found: list[tuple[int, str]], spec: str, kind: str, hostapi: str) -> int:
+    """One device for a name: the only match, or the exact name among several. Several partial
+    matches are an error, not a guess: a Bluetooth headset has a hands-free "Headset" output and
+    a stereo "Headphones" output, and the stereo one goes silent while its mic is open."""
+    if len(found) == 1:
+        return found[0][0]
+    exact = [i for i, name in found if name.lower() == spec.strip().lower()]
+    if len(exact) == 1:
+        return exact[0]
+    if not found:
+        raise RuntimeError(f"no {hostapi} {kind} device matching {spec!r} (see --list-devices)")
+    names = "; ".join(f"{i}: {name}" for i, name in found)
+    raise RuntimeError(
+        f"{len(found)} {hostapi} {kind} devices match {spec!r}: {names}. "
+        "Pass the index or the full name."
+    )
 
 
 def _extra(hostapi: str) -> Any:

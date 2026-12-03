@@ -57,7 +57,16 @@ def list_devices() -> None:
         kind = ("in " if d["max_input_channels"] else "") + (
             "out" if d["max_output_channels"] else ""
         )
-        print(f"{i:3d}  {kind:6s}  {d['name']}")
+        hfp = "  <- hands-free" if is_hands_free(d["name"]) else ""
+        print(f"{i:3d}  {kind:6s}  {d['name']}{hfp}")
+    print("\nA Bluetooth headset (the glasses): use its hands-free input AND output. Its stereo")
+    print('"Headphones" output goes silent while the mic is open.')
+
+
+def is_hands_free(name: str) -> bool:
+    """Windows names a Bluetooth headset's call-audio endpoints "Headset ..." / "... Hands-Free"."""
+    n = name.lower()
+    return "hands-free" in n or "handsfree" in n or n.startswith("headset")
 
 
 async def warm(llm: OpenAICompatLLM, persona: str, orch: Orchestrator) -> float:

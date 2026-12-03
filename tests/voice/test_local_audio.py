@@ -84,3 +84,37 @@ def test_piper_leading_silence_is_trimmed() -> None:
     assert len(y) == 1000 + 3000 + 300  # 15 ms kept at 20 kHz; trailing pause kept
     silent = np.zeros(10, np.int16).tobytes()
     assert trim_leading_silence(silent, 20000) == silent
+
+
+# --- device choice (O44: the glasses' hands-free endpoints) -------------------------------------
+
+GLASSES_OUT = [
+    (40, "Headset (Ray-Ban Meta Hands-Free AG Audio)"),
+    (41, "Headphones (Ray-Ban Meta Stereo)"),
+]
+
+
+def test_pick_device_refuses_an_ambiguous_name() -> None:
+    from voice.local_audio import pick_device
+
+    with pytest.raises(RuntimeError, match=r"40: Headset.*41: Headphones"):
+        pick_device(GLASSES_OUT, "Ray-Ban", "output", "WASAPI")
+
+
+def test_pick_device_takes_the_only_or_the_exact_match() -> None:
+    from voice.local_audio import pick_device
+
+    assert pick_device(GLASSES_OUT[:1], "ray-ban", "output", "WASAPI") == 40
+    found = [(1, "Headset"), (2, "Headset (Ray-Ban Meta Hands-Free AG Audio)")]
+    assert pick_device(found, "headset", "output", "WASAPI") == 1
+    with pytest.raises(RuntimeError, match="no WASAPI input"):
+        pick_device([], "Ray-Ban", "input", "WASAPI")
+
+
+def test_hands_free_names() -> None:
+    from voice.__main__ import is_hands_free
+
+    assert is_hands_free("Headset (Ray-Ban Meta Hands-Free AG Audio)")
+    assert is_hands_free("Microphone (Ray-Ban Meta Hands-Free)")
+    assert not is_hands_free("Headphones (Ray-Ban Meta Stereo)")
+    assert not is_hands_free("Microphone (6- RODE NT-USB)")

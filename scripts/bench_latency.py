@@ -78,6 +78,8 @@ PROMPTS = [
     "Hey Jarvis, thank you, that's all.",
 ]
 BARGE_PROMPT = "Hey Jarvis, tell me a long story about a lighthouse keeper."
+PROMPT_WAIT_S = 45.0  # no reply by then: ask for the prompt again, once
+BARGE_WAIT_S = 60.0
 
 
 # --- recording ------------------------------------------------------------------------------
@@ -242,48 +244,82 @@ async def run_live(args: argparse.Namespace, out: Path) -> None:
         return sp
 
     texts: list[tuple[str, str, float]] = []
+    heard: dict[int, str] = {}  # prompt number -> what STT heard for the turn JARVIS answered
+    missed: list[int] = []
+    barge_missed: list[int] = []
+    current = [0]  # the prompt on screen (1-based); 0 during barge-in trials
+    pending: list[str] = []
     turn_done = asyncio.Event()
     states: list[State] = []
 
     def on_text(who: str, t: str) -> None:
         texts.append((who, t, now_ms()))
         print(f"   {who:>6}: {t}", flush=True)
-        if who == "jarvis":
+        if who == "you":
+            pending[:] = [t]
+        elif who == "jarvis":
+            if current[0] and pending:
+                heard[current[0]] = pending[0]  # a retry replaces an earlier attempt
             turn_done.set()
+
+    async def reply(timeout_s: float) -> bool:
+        try:
+            await asyncio.wait_for(turn_done.wait(), timeout=timeout_s)
+        except TimeoutError:
+            return False
+        return True
 
     ns = argparse.Namespace(input=None, output=None, barge_in="any")
     loop, close = await build(s, ns, extra_sink=mem, mic=mic, speaker=spk,
                               on_state=states.append, on_text=on_text)  # fmt: skip
     mic.start()
     print(f"mic: {mic.device_name()}   speaker: {spk_holder[0].device_name()}\n", flush=True)
+    print("Say each line as shown, then wait for JARVIS to finish. No answer within "
+          f"{PROMPT_WAIT_S:.0f} s: say it again. Ctrl+C stops early and keeps what was recorded.\n",
+          flush=True)  # fmt: skip
     runner = asyncio.create_task(loop.run())
     prompts = PROMPTS[: args.prompts]
     try:
         for i, p in enumerate(prompts, 1):
+            current[0], pending[:] = i, []
             turn_done.clear()
             print(f"[{i}/{len(prompts)}] say:  {p}", flush=True)
-            await asyncio.wait_for(turn_done.wait(), timeout=120)
+            if not await reply(PROMPT_WAIT_S):
+                print(f"   no answer heard. Say it again:  {p}", flush=True)
+                if not await reply(PROMPT_WAIT_S):
+                    print("   still nothing; skipping this one.", flush=True)
+                    missed.append(i)
+                    continue
             await asyncio.sleep(1.0)
+        current[0] = 0
         for i in range(args.barge_in_trials):
             turn_done.clear()
             print(f"\n[barge-in {i + 1}/{args.barge_in_trials}] say: {BARGE_PROMPT}", flush=True)
             print("   ...then, once JARVIS has spoken a sentence or two, say: 'Stop, that's enough.'",
                   flush=True)  # fmt: skip
-            n = len(loop.barge_ins)
-            while len(loop.barge_ins) == n:  # noqa: ASYNC110 (the loop owns the counter)
+            n, t0 = len(loop.barge_ins), now_ms()
+            while len(loop.barge_ins) == n and now_ms() - t0 < BARGE_WAIT_S * 1000:  # noqa: ASYNC110
                 await asyncio.sleep(0.1)
-            await asyncio.wait_for(turn_done.wait(), timeout=120)
+            if len(loop.barge_ins) == n:
+                print("   no barge-in registered; moving on.", flush=True)
+                barge_missed.append(i + 1)
+                continue
+            turn_done.clear()
+            await reply(PROMPT_WAIT_S)
             await asyncio.sleep(1.0)
-    finally:
+    finally:  # also on Ctrl+C: keep what was recorded (`report <run_dir>` analyses it)
         runner.cancel()
         await close()
         rec_in.save(out / "mic.wav", MIC_RATE)
         rec_out.save(out / "out.wav", spk_holder[0].sample_rate if spk_holder else 22050)
-    meta = {"mode": "live", "prompts": prompts, "transcripts": texts, "audio_clock": True,
-            "mic": mic.device_name(), "speaker": spk_holder[0].device_name() if spk_holder else "",
-            "mic_overflows": mic.overflows,
-            "speaker_underflows": spk_holder[0].underflows if spk_holder else None}  # fmt: skip
-    save_run(out, mem, meta)
+        meta = {"mode": "live", "prompts": prompts, "transcripts": texts, "audio_clock": True,
+                "heard": {str(k): v for k, v in heard.items()}, "missed_prompts": missed,
+                "missed_barge_ins": barge_missed,
+                "mic": mic.device_name(),
+                "speaker": spk_holder[0].device_name() if spk_holder else "",
+                "mic_overflows": mic.overflows,
+                "speaker_underflows": spk_holder[0].underflows if spk_holder else None}  # fmt: skip
+        save_run(out, mem, meta)
 
 
 def save_run(out: Path, mem: MemorySink, meta: dict[str, Any]) -> None:
@@ -375,11 +411,17 @@ def stt_wer(meta: dict[str, Any]) -> dict[str, Any] | None:
         return None
     from scripts.bench.metrics import normalize_for_wer
 
-    heard = [t for who, t, _ in meta["transcripts"] if who == "you"]
     refs = meta["prompts"]
-    if not heard:
+    if "heard" in meta:  # each prompt with the transcript of the turn JARVIS answered
+        pairs = [
+            (refs[int(k) - 1], v)
+            for k, v in sorted(meta["heard"].items(), key=lambda kv: int(kv[0]))
+        ]
+    else:  # older runs: in order
+        heard = [t for who, t, _ in meta["transcripts"] if who == "you"]
+        pairs = list(zip(refs, heard[: len(refs)], strict=False))
+    if not pairs:
         return None
-    pairs = list(zip(refs, heard[: len(refs)], strict=False))
     r = [normalize_for_wer(a) for a, _ in pairs]
     h = [normalize_for_wer(b) for _, b in pairs]
     return {"wer": float(jiwer.wer(r, h)), "n": len(pairs),
@@ -399,6 +441,9 @@ def render(a: dict[str, Any], tag: str) -> str:
              "- **Gate source:** " + ("audio clock (ADC end of speech → DAC first audio)" if a["gate_key"] == "gate_audio"
                                        else "span clock, simulated audio (software stages only; no hardware latency)"),
              ""]  # fmt: skip
+    if m.get("missed_prompts") or m.get("missed_barge_ins"):
+        lines[-1:-1] = [f"- **Missed:** prompts {m.get('missed_prompts') or 'none'} (no answer after two tries); "
+                        f"barge-in trials {m.get('missed_barge_ins') or 'none'}"]  # fmt: skip
     if g:
         lines += [
             f"**Gate (800 ms): median {fmt(g['median'])} ms, p90 {fmt(g['p90'])} ms, max {fmt(g['max'])} ms, n = {g['n']:.0f}.**",
