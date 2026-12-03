@@ -184,6 +184,11 @@ class ConsultResult(BaseModel):
     provider: str
     model: str
     request_id: str
+    declined: bool = False  # the provider declined (its content rules, not ours)
+    input_tokens: int = 0
+    output_tokens: int = 0
+    first_text_ms: float | None = None  # request sent -> first answer text
+    total_ms: float | None = None
 
 
 class SpendReport(BaseModel):

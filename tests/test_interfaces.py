@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 
 import pytest
 from pydantic import ValidationError
@@ -109,7 +109,9 @@ class FakeWakeWord:
 
 
 class FakeConsultant:
-    async def consult(self, brief: ConsultBrief) -> ConsultResult:
+    async def consult(
+        self, brief: ConsultBrief, *, on_text: Callable[[str], None] | None = None
+    ) -> ConsultResult:
         return ConsultResult(
             content=UntrustedText(text="answer", source="cloud:fake"),
             cost_usd=0.01,
