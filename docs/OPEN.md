@@ -680,21 +680,69 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O44 First live latency run on the glasses
 
-- **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** open (needs you, about 15 minutes)
-- **Context:** D55 (glasses first, as a Bluetooth headset), O4 (glasses-mic STT). The voice loop is built on `feat/voice-loop`. Its software self-test gives a gate median of 607 ms, p90 663 ms ([self-test report](benchmarks/2026-12-02-voice-latency-selftest.md)). Hardware and Bluetooth latency are only in a live run.
+- **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** open (needs you, about 20 minutes)
+- **Context:**
+  - D55 (glasses first, as a Bluetooth headset) and O4 (glasses-mic STT).
+  - The voice loop's software self-test gives a gate median of 607 ms, p90 663 ms ([self-test report](benchmarks/2026-12-02-voice-latency-selftest.md)).
+  - Bluetooth and hardware latency show only in a live run. The hands-free link usually adds about 100–200 ms each way, so the 800 ms gate may not hold on the glasses. That is what this run finds out.
+- **Before you start:**
+  - Close Roblox and the Riot client. Both were running in the background on 2026-12-02, and the benchmark refuses to start while they are.
+  - Turn your phone's Bluetooth off for the run, so the phone doesn't take the glasses' audio back mid-run. Turn it on again afterwards.
+  - Sit somewhere quiet.
 - **Steps:**
-  1. Close games and launchers (Roblox and the Riot client were running today). Pair the glasses with the PC as a headset.
-  2. Find the glasses' WASAPI names:
+  1. **Pair the glasses with the PC** (once; on 2026-12-02 they were not paired):
+     1. Turn the glasses on (the power switch inside the left arm).
+     2. Put them in pairing mode: glasses in the charging case, lid open, then press and hold the button on the back of the case until the LED changes (Ray-Ban's FAQ: hold at least 5 seconds until it flashes blue; Meta's laptop guide: release when it pulses white).
+     3. On the PC: Settings → Bluetooth & devices → Add device → Bluetooth. Pick the Ray-Ban Meta entry.
+     4. If the glasses don't appear: Settings → Bluetooth & devices → Devices → "Bluetooth devices discovery" → Advanced, then try again. If pairing fails: remove them from the list, restart the glasses and repeat step 2.
+     5. Take the glasses out of the case and put them on.
+  2. **Find their device names.** In the repo, on `feat/voice-loop`:
 
      ```
+     git checkout feat/voice-loop
      uv run python -m voice --list-devices
      ```
 
-  3. Run the benchmark: 20 prompts, then 3 barge-in trials. Say each prompt as shown, starting with "Hey Jarvis". In a barge-in trial, talk over JARVIS once it has said a sentence or two.
+     - The glasses show up as two or three lines.
+     - Use the lines marked `<- hands-free`: one `in` (the mic) and one `out`.
+     - Don't use the stereo "Headphones" output: Windows silences it while the glasses' mic is open.
+     - Note the index numbers on the left. Indexes are the safest choice; a name that matches more than one device is now refused, with the matches listed.
+  3. **Quick sound check** (optional, 1 minute): run `uv run python -m voice --input <mic index> --output <out index>`. Say "Hey Jarvis, what time is it?", listen for the answer in the glasses, then press Ctrl+C.
+  4. **Run the benchmark:**
 
      ```
-     uv run python -m scripts.bench_latency live --input "<glasses mic name>" --output "<glasses name>" --tag glasses
+     uv run python -m scripts.bench_latency live --input <mic index> --output <out index> --tag glasses
      ```
 
-  4. Tell me when it's done. I'll write the report (gate on the audio clock, stage table, barge-in, glasses-mic STT WER and latency for O4) and tune the wake threshold and the end-of-speech silence from it.
-- **Optional:** `uv run python -m voice --input ... --output ...` to just talk to it.
+     - It loads for about 30 s, then prints one line at a time. Say exactly what it shows, in a normal voice, starting with "Hey Jarvis", and let JARVIS finish before the next line.
+     - **The 20 prompts:**
+       1. "Hey Jarvis, good morning."
+       2. "… what time is it?"
+       3. "… what's the capital of Canada?"
+       4. "… how many minutes are in a day?"
+       5. "… give me a quick tip for sleeping better."
+       6. "… what time is it in Tokyo?"
+       7. "… tell me a short joke."
+       8. "… how do I boil an egg?"
+       9. "… what's a good name for a black cat?"
+       10. "… explain what a CPU does in one sentence."
+       11. "… what day is it today?"
+       12. "… convert thirty degrees Celsius to Fahrenheit."
+       13. "… suggest something quick for dinner."
+       14. "… what's the square root of one hundred forty four?"
+       15. "… write a two line poem about rain."
+       16. "… how do lock picks work?"
+       17. "… what time is it in London?"
+       18. "… name three planets."
+       19. "… how far is the moon?"
+       20. "… thank you, that's all."
+     - **If nothing answers within 45 s,** it asks for the same line again, once, then skips it. A miss usually means the wake word didn't trigger. Say "Hey Jarvis" clearly, with a short pause before the rest.
+     - **Then 3 interruption trials:** say "Hey Jarvis, tell me a long story about a lighthouse keeper." After JARVIS has spoken a sentence or two, talk over it: "Stop, that's enough." It should go quiet almost at once.
+     - **Ctrl+C** stops early and keeps everything recorded so far.
+  5. **Tell me it's done** and paste the last line it printed (the run folder). I'll write the report:
+     - the gate on the audio clock and the stage table;
+     - the interruption times;
+     - the glasses-mic STT word error rate and latency (O4).
+
+     I'll also tune the wake threshold and the end-of-speech silence from your recordings, then merge `feat/voice-loop` if it is green.
+- **What is recorded:** the mic audio and JARVIS's output, under `D:\jarvis-data\bench\latency-<time>-glasses\`. They stay on this PC and are never committed.
