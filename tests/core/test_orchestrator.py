@@ -4,15 +4,24 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
+from core.brief import render
 from core.conversation import Conversation
 from core.guard import GuardConfig
-from core.interfaces.types import AudioFrame, ToolCallProposal
-from core.orchestrator import MALFUNCTION, Orchestrator
+from core.interfaces.types import (
+    AudioFrame,
+    ConsultBrief,
+    ConsultResult,
+    SpendReport,
+    ToolCallProposal,
+    UntrustedText,
+)
+from core.orchestrator import CONSULT_FALLBACK, MALFUNCTION, Orchestrator
 from core.router import Router
 from core.telemetry import MemorySink, Telemetry, now_ms
 from policy.dispatcher import Dispatcher
@@ -208,3 +217,112 @@ async def test_a_failing_output_device_does_not_crash_the_turn(tmp_path: Path) -
     res = await o.run_turn("hi")
     assert res.error is not None
     assert "turn_error" in names(spans)
+
+
+# --- cloud consultant (D58) -------------------------------------------------------------------
+
+
+class FakeConsultant:
+    def __init__(
+        self, pieces: list[str] | Exception, *, declined: bool = False, delay_s: float = 0.0
+    ) -> None:
+        self.pieces = pieces
+        self.declined = declined
+        self.delay_s = delay_s
+        self.briefs: list[ConsultBrief] = []
+
+    async def consult(
+        self, brief: ConsultBrief, *, on_text: Callable[[str], None] | None = None
+    ) -> ConsultResult:
+        self.briefs.append(brief)
+        await asyncio.sleep(self.delay_s)
+        if isinstance(self.pieces, Exception):
+            raise self.pieces
+        for p in self.pieces:
+            if on_text is not None:
+                on_text(p)
+            await asyncio.sleep(0)
+        return ConsultResult(
+            content=UntrustedText(text="".join(self.pieces), source="cloud:fake"),
+            cost_usd=0.002, provider="fake", model="fake-1", request_id="r1",
+            declined=self.declined, first_text_ms=5.0,
+        )  # fmt: skip
+
+    async def spend(self) -> SpendReport:
+        return SpendReport(month_to_date_usd=0, monthly_cap_usd=20)
+
+
+def build_consult(
+    llm: ScriptedLLM, tmp: Path, consultant: FakeConsultant | None
+) -> tuple[Orchestrator, FakeSink, MemorySink]:
+    o, sink, spans, _ = build(llm, tmp)
+    o.consultant = consultant
+    o.consult_names = ("Rohit",)
+    return o, sink, spans
+
+
+DOSE_Q = "Hey Jarvis, Rohit weighs 70 kg. What's the most ibuprofen he can take in a day?"
+
+
+async def test_dose_question_goes_to_the_consultant_after_the_ack(tmp_path: Path) -> None:
+    cons = FakeConsultant(["Twelve hundred milligrams a day, sir, ", "over the counter."])
+    llm = ScriptedLLM()  # the fast model must not be called
+    o, sink, spans = build_consult(llm, tmp_path, cons)
+    res = await o.run_turn(DOSE_Q)
+    assert sink.text() == (
+        "One moment, sir. (cached) Twelve hundred milligrams a day, sir, over the counter."
+    )
+    assert llm.calls == []
+    assert res.route == "consultant"
+    assert res.consulted == "fake-1"
+    sent = render(cons.briefs[0])
+    assert "Rohit" not in sent
+    assert "70 kg" in sent
+    assert {"consult", "consult_first_piece"} <= set(names(spans))
+    last = o.conversation.messages()[-1]
+    assert last.role == "assistant"
+    assert "Twelve hundred" in last.content
+
+
+@pytest.mark.parametrize(
+    ("cons", "why"),
+    [
+        (FakeConsultant(["I can't help with dosing questions."]), "declined"),
+        (FakeConsultant(["x"], declined=True), "declined"),
+        (FakeConsultant(RuntimeError("offline")), "RuntimeError: offline"),
+        (None, "no consultant configured"),
+    ],
+)
+async def test_decline_error_or_no_consultant_falls_back_to_the_local_model(
+    tmp_path: Path, cons: FakeConsultant | None, why: str
+) -> None:
+    llm = ScriptedLLM(("About twelve hundred milligrams, sir.", ()))
+    o, sink, _ = build_consult(llm, tmp_path, cons)
+    res = await o.run_turn(DOSE_Q)
+    assert sink.text() == (
+        f"One moment, sir. (cached) {CONSULT_FALLBACK} About twelve hundred milligrams, sir."
+    )
+    assert "can't help" not in sink.text()
+    assert res.consult_fallback == why
+    assert res.consulted is None
+    assert len(llm.calls) == 1
+
+
+async def test_fast_questions_never_reach_the_consultant(tmp_path: Path) -> None:
+    cons = FakeConsultant(["x"])
+    o, sink, _ = build_consult(ScriptedLLM(("Canberra, sir.", ())), tmp_path, cons)
+    res = await o.run_turn("What's the capital of Australia?")
+    assert sink.text() == "Canberra, sir."
+    assert cons.briefs == []
+    assert res.route == "fast"
+
+
+async def test_barge_in_during_a_consult_cancels_it(tmp_path: Path) -> None:
+    cons = FakeConsultant(["Late answer."], delay_s=5.0)
+    o, sink, _ = build_consult(ScriptedLLM(), tmp_path, cons)
+    task = asyncio.create_task(o.run_turn(DOSE_Q))
+    await asyncio.sleep(0.05)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert "Late answer" not in sink.text()
