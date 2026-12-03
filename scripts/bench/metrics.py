@@ -7,6 +7,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 
+from core.reply_rules import strip_think  # noqa: F401  (re-exported)
 from scripts.bench.config import EOS_BUDGET_MS, TOTAL_BUDGET_MS, TRANSPORT_BUDGET_MS
 
 
@@ -43,13 +44,6 @@ def is_speakable(text: str) -> bool:
     if len(words) >= MAX_WORDS_BEFORE_SPEAKING:
         return True
     return len(words) >= MIN_CLAUSE_WORDS and _CLAUSE_END.search(text) is not None
-
-
-_THINK = re.compile(r"<think>.*?(</think>|$)", re.S)
-
-
-def strip_think(text: str) -> str:
-    return _THINK.sub("", text).strip()
 
 
 _NUMBER_WORDS = {

@@ -15,12 +15,19 @@
    ```python
    config["target_phrase"] = ["jarvis"]
    config["model_name"] = "jarvis"
-   config["n_samples"] = 20000          # the yaml's recommended minimum (the notebook's demo uses 1,000)
+   config["n_samples"] = 20000  # the yaml's recommended minimum (the notebook's demo uses 1,000)
    config["n_samples_val"] = 2000
-   config["steps"] = 50000              # the yaml's default; the demo uses 10,000
+   config["steps"] = 50000  # the yaml's default; the demo uses 10,000
    config["target_false_positives_per_hour"] = 0.2
    config["custom_negative_phrases"] = [
-       "travis", "jervis", "nervous", "service", "harvest", "jars", "marvellous", "hey jarvis",
+       "travis",
+       "jervis",
+       "nervous",
+       "service",
+       "harvest",
+       "jars",
+       "marvellous",
+       "hey jarvis",
    ]
    ```
 
