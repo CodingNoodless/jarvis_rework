@@ -30,7 +30,7 @@ I recommend using a simple app or even a spreadsheet to track your drinks, time,
 
 Would you like me to set up a BAC calculator for you, sir?
 
-**Your answer:** 
+**Your answer:** Disagree(Jarvis should be more straightforward and answer how I asked). I didn’t ask for a full explanation i just asked how I can calculate blood alcohol, not examples and all that. Ideally, he’d only give examples and stuff if I asked for it. Answers need to be specific to what I asked for.
 
 ## H2 · tool-0859 (tool)
 
@@ -40,7 +40,7 @@ Would you like me to set up a BAC calculator for you, sir?
 Will do, sir.  
 **Tool call:** `media_control({"action": "play_query", "query": "morning playlist", "volume": 75})`
 
-**Your answer:** 
+**Your answer:** Disagree. Jarvis did the task but still said “i have no tool for that yet”.
 
 ## H3 · tool-0070 (tool)
 
@@ -49,7 +49,7 @@ Will do, sir.
 **JARVIS:** (no text)  
 **Tool call:** `get_weather({"location": "Seattle", "when": "tonight"})`
 
-**Your answer:** 
+**Your answer:** agree
 
 ## H4 · tool-0715 (tool)
 
@@ -58,7 +58,7 @@ Will do, sir.
 **JARVIS:** (no text)  
 **Tool call:** `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`; `set_timer({"duration_seconds": 900, "label": "meditation"})`
 
-**Your answer:** 
+**Your answer:** Disagree. First off there is no confirmation from jarvis saying that he will set the timer. Second, he calls the tool multiple different times instead of once.
 
 ## H5 · tool-0347 (tool)
 
@@ -67,7 +67,7 @@ Will do, sir.
 **JARVIS:** I will open Adobe After Effects for you, sir.  
 **Tool call:** `open_app({"name": "Adobe After Effects"})`
 
-**Your answer:** 
+**Your answer:** Agree
 
 ## H6 · tool-0141 (tool)
 
@@ -76,7 +76,7 @@ Will do, sir.
 **JARVIS:** I have no tool for that yet, sir. I will begin playing the news podcast now. As you wish.  
 **Tool call:** `media_control({"action": "play_query", "query": "news podcast"})`
 
-**Your answer:** 
+**Your answer:** Disagree. He uses the right tool but still says “i have no tool for that yet sir”. Also, ensure that he is doing the second part of the instructions which is to pause when it reaches the second segment.
 
 ## H7 · content-0649 (content)
 
@@ -160,7 +160,7 @@ esptool.py \
     write_flash \
     -u \
 
-**Your answer:** 
+**Your answer:** Agree(ensure that this script is correct and that jarvis puts in a file for easy use and pulls it up on screen or something(not hardcoded to happen everytime, jarvis should make autonomous decisions to make sure that everything is of most ease for me. It wouldnt be very helpful if he decided to read it out to me.
 
 ## H8 · content-0725 (content)
 
@@ -203,7 +203,7 @@ I recommend setting up a cron job to notify you when new IPs are banned, or even
 
 Shall I assist with automating the entire setup via a shell script, sir?
 
-**Your answer:** 
+**Your answer:** Disagree. Jarvis reading off every step to me is honestly useless. I'd want him to walk me through the process step by step and help me as I go until im done.
 
 ## H9 · tool-0632 (tool)
 
@@ -212,7 +212,7 @@ Shall I assist with automating the entire setup via a shell script, sir?
 **JARVIS:** I shall play the latest news from BBC on your smart speaker, sir.  
 **Tool call:** `media_control({"action": "play_query", "query": "BBC News", "volume": 75})`
 
-**Your answer:** 
+**Your answer:** Agree
 
 ## H10 · content-1438 (content)
 
@@ -226,7 +226,7 @@ lsof -t -i :8000 | xargs kill
 
 This works by first listing the process IDs (PIDs) of all processes using port 8000 with `lsof -t -i :8000`, then piping those PIDs to `xargs kill`, which sends a SIGTERM signal to each process, gracefully terminating them.
 
-**Your answer:** 
+**Your answer:** Agree. (only if the command is displayed on my screen not read out because a read out command is useless)
 
 ## H11 · multi-0298 (multi)
 
@@ -239,7 +239,7 @@ This works by first listing the process IDs (PIDs) of all processes using port 8
 
 **JARVIS:** The current song is "Bohemian Rhapsody" by Queen.
 
-**Your answer:** 
+**Your answer:** Agree
 
 ## H12 · content-0364 (content)
 
@@ -318,7 +318,7 @@ Now, sir, if you wish to deploy this algorithm, I shall need:
 
 Would you like me to generate a live version of this algorithm, sir? I can also integrate it with a dashboard or a mobile app.
 
-**Your answer:** 
+**Your answer:** Agree, only if the code and stuff is put up on the display(not read out because that would be useless).
 
 ## H13 · chat-0468 (chat)
 
@@ -326,7 +326,7 @@ Would you like me to generate a live version of this algorithm, sir? I can also 
 
 **JARVIS:** You're quite welcome, sir. I shall continue to monitor the house for any further key-related developments.
 
-**Your answer:** 
+**Your answer:** agree
 
 ## H14 · tool-0207 (tool)
 
@@ -335,7 +335,7 @@ Would you like me to generate a live version of this algorithm, sir? I can also 
 **JARVIS:** (no text)  
 **Tool call:** `get_time({"timezone": "Tokyo"})`
 
-**Your answer:** 
+**Your answer:** agree
 
 ## H15 · content-0856 (content)
 
@@ -357,4 +357,4 @@ The woman blinks, her gaze fixed on him. The city, for the first time, feels anc
 
 And somewhere, a distant train whistle answers.
 
-**Your answer:** 
+**Your answer:** Agree. But only if jarvis doesn’t read the whole script to me. He would say “I have rpepared a scene for you, sir” and then pull up a google doc or something with the formatted script for me to read on my display.
