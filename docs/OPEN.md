@@ -505,7 +505,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O33 Main model: D27 vs the huihui 2507 30B
 
-- **Closed 2026-12-02 → D56** (the owner's blind ranking: the 2507 build (P) won 6 prompts, D27 (Q) won 2, the 2 code prompts were unranked; key in `D:\jarvis-data\training\session2b\blind-key.json`).
+- **Closed 2026-12-02 → D56, confirmed by the owner the same day** (the owner's blind ranking: the 2507 build (P) won 6 prompts, D27 (Q) won 2, the 2 code prompts were unranked; key in `D:\jarvis-data\training\session2b\blind-key.json`).
 
 - **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** **provisionally yes** (2026-11-30), pending a 10-prompt blind comparison of the 2507 30B against D27 (anonymized, the main-compare format) in session 2 ([session 2 plan](plans/2026-11-30-session2.md)). Not logged as a decision until the owner ranks the review.
 - **Evidence:** [session 1 report](benchmarks/2026-11-30-runpod-session1.md).
@@ -679,7 +679,9 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O45 What the v2 spot-check means for adapter v3 and the persona
 
-- **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** open (two choices)
+- **Closed 2026-12-02 → D57.** Keep v3. Persona v0.5 adds the brevity and one-step rules, plus a third rule for numbers that matter. It passed the refusal set and the latency self-test ([report](benchmarks/2026-12-02-persona-v05.md)); the probe's findings are in [O46](#o46-the-fast-model-gets-numbers-and-facts-wrong).
+
+- **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** approved (D57)
 - **Evidence:** [spot-check-v2.md](benchmarks/spot-check-v2.md) (your answers); the v3 filter's output in `D:\jarvis-data\training\session3\data\` (`dropped.jsonl`, `train.jsonl`).
 - **The check:** your 5 disagreements (2 or more) reopened data v3, so I ran the 15 items against what the v3 filter did:
 
@@ -710,6 +712,24 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
     This costs no training. It changes the cached prompt prefix, so I'd re-run the latency self-test, and it is checked on the refusal set before it ships.
   - **(b)** Also add a brevity check to the training filter, for the Night Shift's data (Phase 3). Either way, the BAC answer goes into the eval set as a factual-accuracy case.
+
+## O46 The fast model gets numbers and facts wrong
+
+- **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** open (proposal)
+- **Evidence:** [persona v0.5 report](benchmarks/2026-12-02-persona-v05.md) §3; the cases are in `evals/quality/facts_numbers.jsonl`.
+- **What the probe found** (the same with persona v0.4 and v0.5, so it is the 4B model, not the persona):
+  - **Facts:** "Sydney, sir." for Australia's capital, 6 of 6.
+  - **Arithmetic:** BAC for 70 kg and four beers over three hours: wrong in 6 of 6 (once negative). An 18% tip on $86.40: right in 1 of 6.
+  - **Doses:** ibuprofen's daily maximum given as 4,000, 3,200, 2,400, 1,600 and 1,200 mg across seeds, once with "I am confident".
+- **Why prompts can't fix it:** v0.5's "show the calculation" rule makes the errors visible but not right. The one-step rule is ignored, because adapter v3 was trained on full step lists and D53 allows no more training in Phase 1.
+- **Proposal** (recommended order):
+  1. **A `calculate` tool** (arithmetic and unit conversion; deterministic, offline). It is already in Phase 1 scope as "everyday basics: unit conversions, quick math" (PLAN P0), and it goes behind the dispatcher like `get_time`. Persona: "for any arithmetic, call `calculate`". Measured with the tools eval and the latency self-test.
+  2. **Doses, legal limits and other high-stakes facts:**
+     - **(a) Recommended:** the fast model says plainly that it isn't sure and offers to check with `web_search` (a starter tool) once that exists.
+     - **(b)** Route these to the cloud consultant (the Phase 1 interim brain), which costs money and sends a brief out.
+     - **(c)** Accept it until the Phase 3 model re-pick.
+  3. **The one-step rule:** leave it for the Night Shift's training data (Phase 3), with `style-01` as its eval case. Or try a router hint for "set up / install / how do I" requests now (small, but it adds a classifier to the live path).
+- **Needed from you:** OK on 1, and a choice on 2 (a / b / c) and 3.
 
 ## O43 Train the custom "Jarvis" wake word in Colab
 
