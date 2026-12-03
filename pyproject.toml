@@ -7,6 +7,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
+    "tzdata>=2025.2",
 ]
 
 [dependency-groups]
@@ -66,6 +67,7 @@ select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "SIM", "RUF", "PT"]
 "tests/bench/test_refusal_guard.py" = ["E501"]  # example replies
 "tests/core/*.py" = ["E501"]  # inline SSE / message fixtures
 "tests/voice/*.py" = ["E501"]
+"tests/policy/*.py" = ["E501"]
 "tests/bench/test_lead_and_paging.py" = ["RUF001"]
 "scripts/bench/tts_options.py" = ["RUF001"]
 
