@@ -101,6 +101,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
   ```
 
   Then the agent runs `uv run python -m scripts.bench stt` and reports the glasses-hfp WER and latency.
+- **2026-12-02 (D55):** folded into the voice loop's first live latency run, which uses the glasses as a Bluetooth headset. That run records the clips and reports the glasses-mic WER and latency.
 
 ## O5 Merge feat/tts-contention
 
@@ -655,13 +656,14 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O41 Approve the Phase 1 voice loop plan
 
-- **Opened:** 2026-12-01 · **Owner:** Rohit · **Status:** open (plan; nothing built)
+- **Opened:** 2026-12-01 · **Owner:** Rohit · **Status:** approved (D55, 2026-12-02)
 - **Plan:** [voice loop plan](plans/2026-12-01-voice-loop.md): file list, interfaces, tests, how the 800 ms gate is measured end to end with a real mic, risks.
 - **Needed from you:**
   1. OK to build it (branch `feat/voice-loop`).
   2. **Wake word:** v0 uses openWakeWord's pretrained "hey jarvis" and keeps the STATUS item open until a custom "Jarvis" model is trained (D20, Colab under your account). Or accept "hey jarvis"?
   3. First live benchmark on speakers (the echo case) or the glasses?
 - **Top risk:** the guard's playback hold on the 800 ms budget; measured before anything is weakened.
+- **Resolution (D55):** build as planned; "hey jarvis" for v0 with the custom "Jarvis" model as [O43](#o43-train-the-custom-jarvis-wake-word-in-colab); first live run on the glasses (Bluetooth headset), which also covers O4; speakers second, with echo cancellation.
 
 ## O42 Spot-check the v2 holdout (15 items)
 
@@ -669,3 +671,9 @@ Every pending proposal, question or owner task, from the moment it comes up.
 - **File:** [spot-check-v2.md](benchmarks/spot-check-v2.md), 15 items, seed 20261201: write agree / disagree.
 - **Your rule:** it doesn't block session 3 unless you disagree with 2 or more. Session 3 has run (D54), so 2 or more disagreements now reopen the data v3 filter and adapter v3's provisional acceptance.
 - **Already fixed by the v3 filter** (shapes seen in this draw): "no tool" with a tool call (H2, H6) and a repeated call (H4). H1 (a false offer) is the shape the new offer rule targets. H11's invented song title is not caught by any rule.
+
+## O43 Train the custom "Jarvis" wake word in Colab
+
+- **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** open (run it when convenient; not blocking)
+- **Context:** D20, D55. v0 uses openWakeWord's pretrained "hey jarvis". The STATUS item "Custom Jarvis wake word" stays unticked until this model exists and passes the false-accept and false-reject check on your own recordings.
+- **Steps:** [custom wake word guide](plans/2026-12-02-custom-wakeword-colab.md). The notebook runs under your Google account, on synthetic speech only (no personal data). Bring back the `.onnx` file; I'll install it under `JARVIS_DATA_DIR`, measure it and swap it in behind the `WakeWord` interface.

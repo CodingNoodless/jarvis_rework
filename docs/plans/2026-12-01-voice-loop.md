@@ -1,6 +1,6 @@
 # Plan: Phase 1 voice loop (for approval)
 
-- **Status:** plan, waiting for Rohit's OK ([O41](../OPEN.md#o41-approve-the-phase-1-voice-loop-plan)). Nothing is built yet.
+- **Status:** approved (D55, 2026-12-02): "hey jarvis" for v0; first live run on the glasses (Bluetooth headset), speakers second with echo cancellation. Being built on `feat/voice-loop`.
 - **Scope (Rohit, 2026-12-01):** the loop runs in parallel with the adapter work and uses whichever fast model is current. It covers:
   - VAD, openWakeWord ("Jarvis"), streaming STT, router, fast model and Piper streaming TTS
   - barge-in within 200 ms, and the 8-second follow-up window

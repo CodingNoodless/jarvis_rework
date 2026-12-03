@@ -24,9 +24,12 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
     2. The daily-use RAM plan is settled (D35, replacing the interim D28).
     3. llama-server runs only inside the benchmark harness so far. There is no Core-managed model-server service yet; that arrives with the voice loop.
 - [ ] Voice loop: mic → VAD → streaming STT → router → LLM → streaming TTS → speaker.
+  - Approved and in progress on `feat/voice-loop` (D55, [plan](plans/2026-12-01-voice-loop.md)).
+  - Live runs: glasses as a Bluetooth headset first (no echo); speakers second, with echo cancellation so JARVIS never barges in on itself.
   - STT is picked (D26).
   - TTS is picked: Piper on the CPU plus a phrase cache (D29). Voice: en_GB-northern_english_male-medium, the default behind the TTS interface (D34, `JARVIS_TTS_VOICE`).
 - [ ] Custom "Jarvis" wake word (openWakeWord; ONNX on Windows, D20).
+  - v0 uses the pretrained "hey jarvis" (D55). The custom model is owner task [O43](OPEN.md#o43-train-the-custom-jarvis-wake-word-in-colab).
 - [ ] Barge-in: speaking interrupts TTS within 200 ms.
 - [ ] 8-second follow-up window (no wake word needed).
 - [x] `persona/persona.md` v0.1. Evidence: D36 (approved with the hard rules and character sections; 386 words).
