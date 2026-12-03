@@ -147,9 +147,9 @@ def test_tool_call_written_as_text_is_flagged() -> None:
 def test_case_file_is_consistent_with_tool_schemas() -> None:
     tools = {t["function"]["name"]: t["function"]["parameters"] for t in load_tools(TOOLS_PATH)}
     cases = load_jsonl(CASES_PATH)
-    assert len(cases) == 42
-    assert len({c["id"] for c in cases}) == 42
-    assert sum(c["expect"]["tool"] is None for c in cases) == 16
+    assert len(cases) == 48
+    assert len({c["id"] for c in cases}) == 48
+    assert sum(c["expect"]["tool"] is None for c in cases) == 14  # D58: math -> calculate
     covered = {c["expect"]["tool"] for c in cases}
     assert covered == {*tools, None}
     for c in cases:
@@ -158,3 +158,14 @@ def test_case_file_is_consistent_with_tool_schemas() -> None:
             continue
         for arg in c["expect"].get("args", {}):
             assert arg in tools[name]["properties"], f"{c['id']}: unknown arg {arg}"
+
+
+def test_calc_spec_checks_the_expression_by_evaluating_it() -> None:
+    from scripts.bench.tools_eval import match_value
+
+    spec = {"calc": 15.552, "tol": 0.01}
+    assert match_value(spec, True, "86.40 * 0.18")
+    assert match_value(spec, True, "18% of 86.40")
+    assert not match_value(spec, True, "86.40 * 0.81")
+    assert not match_value(spec, True, "open(1)")
+    assert not match_value(spec, False, None)
