@@ -4,7 +4,7 @@
         [--prompts N] [--barge-in-trials 3] [--allow-busy-gpu]
     uv run python -m scripts.bench_latency selftest [--prompts N]      # no mic: synthetic speech
     uv run python -m scripts.bench_latency replay <run_dir>            # a live run's own clips
-    uv run python -m scripts.bench_latency report <run_dir> [--out docs/benchmarks/...md]
+    uv run python -m scripts.bench_latency report <run_dir> [--out docs/benchmarks/...md] [--force]
 
 **The gate** is the time from the end of your speech to the first sample of JARVIS's voice,
 both on the audio hardware's clock (local_audio maps ADC / DAC times onto the span clock):
@@ -23,8 +23,8 @@ non-silent output sample (DAC), target 200 ms.
 only: hardware latency is not in them). `replay` is the repeatable regression run (CLAUDE.md:
 a stage more than 10% slower blocks the merge).
 
-Audio and spans go to <data_dir>/bench/latency-<stamp>-<tag>/ (never committed); the report
-goes to docs/benchmarks/.
+Audio and spans go to <data_dir>/bench/latency-<stamp>-<tag>/ (never committed); `report`
+writes <run_dir>/report.md, or a docs/benchmarks/ file with --out (never overwritten without --force).
 """
 
 from __future__ import annotations
@@ -509,7 +509,8 @@ def main(argv: list[str] | None = None) -> int:
     rep = sub.add_parser("report")
     rep.add_argument("run", type=Path)
     rep.add_argument("--tag", default=None)
-    rep.add_argument("--out", type=Path, default=None)
+    rep.add_argument("--out", type=Path, default=None, help="default: <run_dir>/report.md")
+    rep.add_argument("--force", action="store_true", help="overwrite an existing --out file")
     a = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # pyright: ignore[reportAttributeAccessIssue]
@@ -521,13 +522,7 @@ def main(argv: list[str] | None = None) -> int:
         (a.run / "analysis.json").write_text(
             json.dumps(res, indent=1, default=str), encoding="utf-8"
         )
-        out = (
-            a.out
-            or REPO_ROOT
-            / "docs"
-            / "benchmarks"
-            / f"{datetime.now():%Y-%m-%d}-voice-latency-{tag}.md"
-        )
+        out = report_path(a.run, a.out, force=a.force)
         out.write_text(md, encoding="utf-8")
         print(md)
         print(out)
@@ -549,6 +544,17 @@ def main(argv: list[str] | None = None) -> int:
     res = analyze(out)
     print(render(res, out.name.split("-", 3)[-1]))
     return 0
+
+
+def report_path(run: Path, out: Path | None, *, force: bool = False) -> Path:
+    """Where `report` writes: the run's own folder by default (never the repo); an explicit
+    --out path is never overwritten without --force (a dated name once replaced a written-up
+    report)."""
+    if out is None:
+        return run / "report.md"
+    if out.exists() and not force:
+        raise SystemExit(f"{out} exists; pick another --out or pass --force")
+    return out
 
 
 def cut_clips(d: Path, meta: dict[str, Any]) -> list[np.ndarray]:
