@@ -15,7 +15,7 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
 - [ ] Model server on the RTX 2060 6 GB (D1); benchmark 3 candidate models (main and 3–4B fast) for tokens/s, first-token latency and tool-calling accuracy. Record results in `DECISIONS.md`.
   - **Done:**
     - Full benchmark: [2026-11-29-models.md](benchmarks/2026-11-29-models.md).
-    - Fast model D25, now superseded by D37 (huihui Qwen3-4B-Instruct-2507 abliterated); STT D26; main model D27 (by blind ranking).
+    - Fast model D25, now superseded by D37 (huihui Qwen3-4B-Instruct-2507 abliterated); STT D26; main model D27 (by blind ranking), replaced by D56 (the huihui Qwen3-30B-A3B-Instruct-2507 build, also by blind ranking).
     - D37 resident VRAM with STT: 4,711 of 6,144 MiB, desktop included ([guard v2 + judge](benchmarks/2026-11-30-guard-v2-judge.md)).
     - Interim RAM rule D28.
     - D37 speed (llama-bench): pp512 2,263, pp2048 2,128, tg128 86.9 t/s, the same as D25 ([persona v0.3 + QLoRA](benchmarks/2026-11-30-persona-v03-qlora.md)).
@@ -38,7 +38,7 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
 - [ ] Router: fast model / main model / cloud consultant.
   - Plan (D35, on 32 GB):
     - Conversation and tool calls → fast model, the huihui Qwen3-4B-Instruct-2507 build (D37, replacing D25's qwen3-4b).
-    - Background and deliberate work → the 30B (D27), loaded on demand. It never goes on the live voice path.
+    - Background and deliberate work → the 30B (D56: the huihui 2507 build, replacing D27), loaded on demand. It never goes on the live voice path.
     - Before loading the 30B, check free RAM (model + 2 GB, about 20.6 GB). If short, route the task to the cloud consultant instead.
     - Re-evaluate at the Phase 3 boundary.
 - [ ] Tool dispatcher with audit log. The LLM never executes tools directly (the full policy engine lands in Phase 3).

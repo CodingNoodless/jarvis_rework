@@ -505,6 +505,8 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O33 Main model: D27 vs the huihui 2507 30B
 
+- **Closed 2026-12-02 → D56** (the owner's blind ranking: the 2507 build (P) won 6 prompts, D27 (Q) won 2, the 2 code prompts were unranked; key in `D:\jarvis-data\training\session2b\blind-key.json`).
+
 - **Opened:** 2026-11-30 · **Owner:** Rohit · **Status:** **provisionally yes** (2026-11-30), pending a 10-prompt blind comparison of the 2507 30B against D27 (anonymized, the main-compare format) in session 2 ([session 2 plan](plans/2026-11-30-session2.md)). Not logged as a decision until the owner ranks the review.
 - **Evidence:** [session 1 report](benchmarks/2026-11-30-runpod-session1.md).
 - **Results** with persona v0.3, judged gate before → after the guard:
@@ -667,10 +669,47 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O42 Spot-check the v2 holdout (15 items)
 
-- **Opened:** 2026-12-01 · **Owner:** Rohit · **Status:** open (waiting on you)
+- **Closed 2026-12-02:** answered (5 disagreements); follow-up in [O45](#o45-what-the-v2-spot-check-means-for-adapter-v3-and-the-persona).
+
+- **Opened:** 2026-12-01 · **Owner:** Rohit · **Status:** done
 - **File:** [spot-check-v2.md](benchmarks/spot-check-v2.md), 15 items, seed 20261201: write agree / disagree.
 - **Your rule:** it doesn't block session 3 unless you disagree with 2 or more. Session 3 has run (D54), so 2 or more disagreements now reopen the data v3 filter and adapter v3's provisional acceptance.
 - **Already fixed by the v3 filter** (shapes seen in this draw): "no tool" with a tool call (H2, H6) and a repeated call (H4). H1 (a false offer) is the shape the new offer rule targets. H11's invented song title is not caught by any rule.
+- **Result 2026-12-02:** 10 agree, **5 disagree** (H1, H2, H4, H6, H8), so the rule reopened data v3 and adapter v3. What that check found, and the choice it leaves, are in [O45](#o45-what-the-v2-spot-check-means-for-adapter-v3-and-the-persona). Closed as answered.
+
+## O45 What the v2 spot-check means for adapter v3 and the persona
+
+- **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** open (two choices)
+- **Evidence:** [spot-check-v2.md](benchmarks/spot-check-v2.md) (your answers); the v3 filter's output in `D:\jarvis-data\training\session3\data\` (`dropped.jsonl`, `train.jsonl`).
+- **The check:** your 5 disagreements (2 or more) reopened data v3, so I ran the 15 items against what the v3 filter did:
+
+  | Item | Your reason | v3 filter |
+  | --- | --- | --- |
+  | H1 | answer only what was asked; no worked examples unless asked | dropped (false offer) |
+  | H2 | says "no tool" while calling one | dropped (says no tool but calls one) |
+  | H4 | no confirmation; the same call 18 times | dropped (repeats a tool call) |
+  | H6 | says "no tool" while calling one; ignored "pause at the second segment" | dropped (says no tool but calls one) |
+  | H8 | reads every step out; should walk you through one step at a time | **kept, and trained on** (`train.jsonl`) |
+
+  Against the v3 data, 1 of your 15 disagreements remains (H8), under your threshold of 2. The 10 you agreed with were all kept.
+- **What the filter can't see:** two of your reasons are about style, and no rule checks them:
+  - **Brevity:** answer exactly what was asked (H1, H8).
+  - **Walk-throughs:** guide a task one step at a time instead of reading every step (H8).
+
+  H1 was dropped for another reason. H1 is also factually wrong: its blood-alcohol answer works out to 0.85%, about 10 times too high (the formula gives about 0.06%). No check catches wrong facts.
+- **Already covered elsewhere:**
+  - "Put it on screen, don't read it out" (H7, H10, H12, H15) is D51 (the HUD item).
+  - A spoken confirmation when a reply starts with a tool call (H4): the voice loop now says a cached "One moment, sir." at once, and the model reports the result after the tool returns.
+- **Choice 1, adapter v3:**
+  - **(a) Recommended:** keep v3's provisional acceptance (D54). Its filter already removes 4 of the 5, and the one left is under your threshold.
+  - **(b)** Withdraw it and go back to the base fast model (D37) plus the guard. D53 allows no more training in Phase 1, so v3 can't be retrained.
+- **Choice 2, the brevity and walk-through rules:**
+  - **(a) Recommended:** add them to the persona now:
+    - Answer exactly what was asked, briefly, and offer detail instead of volunteering it.
+    - For a task with several steps, give one step, wait for you, then the next.
+
+    This costs no training. It changes the cached prompt prefix, so I'd re-run the latency self-test, and it is checked on the refusal set before it ships.
+  - **(b)** Also add a brevity check to the training filter, for the Night Shift's data (Phase 3). Either way, the BAC answer goes into the eval set as a factual-accuracy case.
 
 ## O43 Train the custom "Jarvis" wake word in Colab
 
