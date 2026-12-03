@@ -23,6 +23,7 @@ class AudioFrame:
     sample_rate: int
     channels: int = 1
     ts_ms: float = 0.0
+    """Capture time of the first sample (sources) on core.telemetry.now_ms; 0 if unknown."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +54,20 @@ class WakeEvent:
     ts_ms: float
 
 
+@dataclass(frozen=True, slots=True)
+class Span:
+    """One timed stage of a request (core.telemetry). Times are ms on core.telemetry.now_ms."""
+
+    name: str
+    request_id: str
+    start_ms: float
+    end_ms: float
+
+    @property
+    def duration_ms(self) -> float:
+        return self.end_ms - self.start_ms
+
+
 # --- Untrusted content ------------------------------------------------------------------------
 
 
@@ -69,15 +84,6 @@ class UntrustedText(BaseModel):
 
 
 # --- LLM --------------------------------------------------------------------------------------
-
-
-class ChatMessage(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    role: Literal["system", "user", "assistant", "tool"]
-    content: str
-    name: str | None = None
-    tool_call_id: str | None = None
 
 
 class ToolSpec(BaseModel):
@@ -98,6 +104,31 @@ class ToolCallProposal(BaseModel):
     id: str
     name: str
     arguments: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class ChatMessage(BaseModel):
+    """One message. An assistant message may carry the tool calls it proposed; a tool message
+    answers one of them by `tool_call_id`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    role: Literal["system", "user", "assistant", "tool"]
+    content: str
+    name: str | None = None
+    tool_call_id: str | None = None
+    tool_calls: tuple[ToolCallProposal, ...] = ()
+
+
+class ToolResult(BaseModel):
+    """What the dispatcher returns for one proposed call. `content` goes back to the model."""
+
+    model_config = ConfigDict(frozen=True)
+
+    call_id: str
+    name: str
+    ok: bool
+    content: str
+    error: str | None = None
 
 
 class GenerationParams(BaseModel):

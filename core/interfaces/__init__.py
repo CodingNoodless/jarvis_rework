@@ -5,7 +5,9 @@ construction and reuse it for every call. Never create HTTP or model clients per
 Windows a new httpx client alone costs ~300 ms, more than the whole first-token budget.
 """
 
+from core.interfaces.audio import AudioSink, AudioSource
 from core.interfaces.consultant import CloudConsultant
+from core.interfaces.dispatch import ToolDispatcher
 from core.interfaces.llm import LLMProvider
 from core.interfaces.speech import STT, TTS, VAD, WakeWord
 from core.interfaces.types import (
@@ -16,8 +18,10 @@ from core.interfaces.types import (
     GenerationParams,
     LLMChunk,
     ProviderHealth,
+    Span,
     SpendReport,
     ToolCallProposal,
+    ToolResult,
     ToolSpec,
     Transcript,
     UntrustedText,
@@ -31,6 +35,8 @@ __all__ = [
     "TTS",
     "VAD",
     "AudioFrame",
+    "AudioSink",
+    "AudioSource",
     "ChatMessage",
     "CloudConsultant",
     "ConsultBrief",
@@ -39,8 +45,11 @@ __all__ = [
     "LLMChunk",
     "LLMProvider",
     "ProviderHealth",
+    "Span",
     "SpendReport",
     "ToolCallProposal",
+    "ToolDispatcher",
+    "ToolResult",
     "ToolSpec",
     "Transcript",
     "UntrustedText",
