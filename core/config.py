@@ -57,6 +57,14 @@ class Settings(BaseSettings):
     consultant_api_key: SecretStr | None = None
     consultant_monthly_cap_usd: float = Field(default=20.0, ge=0)
     consultant_task_cap_usd: float = Field(default=1.0, ge=0)
+    # Doses and safety limits go to the consultant (D58). The model and effort are swappable.
+    consultant_model: str = "claude-opus-5-5"
+    consultant_effort: Literal["low", "medium", "high"] = "low"
+    consultant_timeout_s: float = Field(default=15.0, gt=0)
+    # Names stripped from every brief, comma-separated (the owner's and family's names).
+    consultant_strip_names: str = ""
+    consult_doses: bool = True  # route dose and safety-limit questions to the consultant (D58)
+    consult_turn_cap_usd: float = Field(default=0.25, gt=0)  # per voice consult
 
     @field_validator("data_dir", mode="after")
     @classmethod

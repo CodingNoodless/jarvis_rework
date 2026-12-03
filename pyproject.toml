@@ -30,6 +30,7 @@ dev = [
     "ruff>=0.8",
 ]
 voice = [
+    "anthropic>=2.15.0",
     "faster-whisper>=1.2.1",
     "httpx>=0.29.0",
     "numpy>=2.0",

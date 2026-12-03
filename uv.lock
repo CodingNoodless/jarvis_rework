@@ -425,6 +425,7 @@ dev = [
     { name = "ruff" },
 ]
 voice = [
+    { name = "anthropic" },
     { name = "faster-whisper" },
     { name = "httpx" },
     { name = "numpy" },
@@ -461,6 +462,7 @@ dev = [
     { name = "ruff", specifier = ">=0.8" },
 ]
 voice = [
+    { name = "anthropic", specifier = ">=2.15.0" },
     { name = "faster-whisper", specifier = ">=1.2.1" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "numpy", specifier = ">=2.0" },
