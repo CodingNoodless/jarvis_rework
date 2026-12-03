@@ -1,7 +1,8 @@
 """Piper TTS on the CPU (D29; voice D34) behind the TTS interface.
 
 Synthesis runs on one worker thread; audio is handed over chunk by chunk as Piper produces it
-(Piper synthesizes sentence by sentence; the chunker sends clauses and sentences). `cancel()`
+(Piper synthesizes sentence by sentence; the chunker sends clauses and sentences). Each
+piece's leading silence (~250 ms from the model) is trimmed to 15 ms. `cancel()`
 stops the current synthesis at the next chunk (barge-in) and drops what it has not yet
 handed over.
 """
@@ -15,7 +16,23 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from core.interfaces.types import AudioFrame
+
+SILENCE_LEVEL = 64
+KEEP_LEAD_MS = 15
+
+
+def trim_leading_silence(pcm: bytes, sample_rate: int, keep_ms: float = KEEP_LEAD_MS) -> bytes:
+    """Piper starts every synthesis with ~250 ms of silence: cut it to `keep_ms` (first-audio
+    latency). The trailing silence stays: it is the pause between sentences."""
+    x = np.frombuffer(pcm, np.int16)
+    loud = np.flatnonzero(np.abs(x.astype(np.int32)) > SILENCE_LEVEL)
+    if not loud.size:
+        return pcm
+    start = max(0, int(loud[0]) - int(keep_ms * sample_rate / 1000))
+    return x[start:].tobytes()
 
 
 class PiperTTS:
@@ -29,8 +46,13 @@ class PiperTTS:
         self._active: set[threading.Event] = set()
 
     def _chunks(self, text: str) -> Iterator[bytes]:
+        first = True
         for chunk in self._voice.synthesize(text):
-            yield chunk.audio_int16_bytes
+            pcm = chunk.audio_int16_bytes
+            if first:
+                first = False
+                pcm = trim_leading_silence(pcm, self.sample_rate)
+            yield pcm
 
     def synth_blocking(self, text: str) -> bytes:
         """The whole piece at once (phrase cache, warm-up)."""

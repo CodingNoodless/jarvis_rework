@@ -4,6 +4,10 @@ Decoding runs on worker threads, so the event loop never waits on the GPU. The m
 loaded with two workers: an in-flight partial never queues the final, which starts the moment
 the utterance ends (the budget gives the final 150 ms; D26 measured 144 ms).
 
+`prime()` (called at speech start) runs a tiny decode so the GPU clocks are up when the
+utterance ends: after 5 s or more of GPU idle the first decode took 320-420 ms instead of
+~125 ms; primed at speech start it took 132-135 ms (session 2026-12-02-01).
+
 Partials re-decode the growing buffer every `partial_every_ms` (for logs and, later, the HUD).
 They are off by default until the live benchmark shows they cost the final nothing.
 """
@@ -50,6 +54,7 @@ class WhisperSTT:
         self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="stt")
         self.partials = partials
         self.partial_every_ms = partial_every_ms
+        self._priming: Any = None
 
     def _decode(self, audio: np.ndarray) -> str:
         segments, _ = self._model.transcribe(
@@ -57,6 +62,11 @@ class WhisperSTT:
             condition_on_previous_text=False, vad_filter=False,
         )  # fmt: skip
         return "".join(s.text for s in segments).strip()
+
+    def prime(self) -> None:
+        """Wake the GPU (fire and forget); skipped while a priming decode is still running."""
+        if self._priming is None or self._priming.done():
+            self._priming = self._pool.submit(self._decode, np.zeros(8000, np.float32))
 
     def warm_up(self) -> None:
         self._decode(np.zeros(16000, np.float32))

@@ -74,3 +74,13 @@ async def test_mic_stamps_adc_time() -> None:
     f = await asyncio.wait_for(mic._q.get(), 1)
     assert f.ts_ms == pytest.approx(t - 10, abs=5)
     assert np.frombuffer(f.pcm, np.int16)[5] == 5
+
+
+def test_piper_leading_silence_is_trimmed() -> None:
+    from voice.tts_piper import trim_leading_silence
+
+    x = np.r_[np.zeros(5000, np.int16), np.full(1000, 2000, np.int16), np.zeros(3000, np.int16)]
+    y = np.frombuffer(trim_leading_silence(x.tobytes(), 20000), np.int16)
+    assert len(y) == 1000 + 3000 + 300  # 15 ms kept at 20 kHz; trailing pause kept
+    silent = np.zeros(10, np.int16).tobytes()
+    assert trim_leading_silence(silent, 20000) == silent
