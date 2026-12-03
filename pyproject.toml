@@ -68,6 +68,7 @@ select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "SIM", "RUF", "PT"]
 "tests/core/*.py" = ["E501"]  # inline SSE / message fixtures
 "tests/voice/*.py" = ["E501"]
 "tests/policy/*.py" = ["E501"]
+"scripts/bench_latency.py" = ["E501", "RUF001"]  # markdown table templates
 "tests/bench/test_lead_and_paging.py" = ["RUF001"]
 "scripts/bench/tts_options.py" = ["RUF001"]
 
