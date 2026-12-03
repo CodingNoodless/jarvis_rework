@@ -73,6 +73,9 @@ class FakeTTS:
     def __init__(self) -> None:
         self.cancelled = False
 
+    async def synthesize(self, text: str, *, voice: str | None = None) -> AsyncIterator[AudioFrame]:
+        yield AudioFrame(pcm=text.encode(), sample_rate=self.sample_rate)
+
     async def synthesize_stream(
         self, text: AsyncIterator[str], *, voice: str | None = None
     ) -> AsyncIterator[AudioFrame]:

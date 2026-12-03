@@ -21,6 +21,10 @@ class STT(Protocol):
 class TTS(Protocol):
     sample_rate: int
 
+    def synthesize(self, text: str, *, voice: str | None = None) -> AsyncIterator[AudioFrame]:
+        """Synthesize one piece of text (a clause or sentence), streamed as it is produced."""
+        ...
+
     def synthesize_stream(
         self, text: AsyncIterator[str], *, voice: str | None = None
     ) -> AsyncIterator[AudioFrame]:

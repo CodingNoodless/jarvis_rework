@@ -1,0 +1,321 @@
+"""One voice turn: transcript → router → fast model stream → guard → chunker → TTS → speaker.
+
+- The D50 time block goes in before the user message (core.conversation).
+- The guard (core.guard) holds playback, never synthesis, until the opening passes; one retry
+  per turn with the prefill; later offending sentences are dropped (D53, on per D54).
+- Tool calls go through the dispatcher (one round per turn); the model never executes them.
+- The turn is a task: the voice loop cancels it on barge-in, which stops synthesis and output.
+- A failure is spoken ("I believe I may be malfunctioning, sir."), never silence.
+
+Spans (request ID per turn): route, llm_first_token, first_piece, tts_first_chunk, guard_hold,
+llm_total, tool:<name>, playout (first audio to the sink → its DAC time) and gate (end of speech
+→ first audio out, both on the audio clock).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from collections.abc import AsyncIterator, Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from core.chunker import Segmenter
+from core.conversation import Conversation
+from core.guard import GuardConfig, OpeningCheck, Verdict, sentence_offence
+from core.interfaces.audio import AudioSink
+from core.interfaces.dispatch import ToolDispatcher
+from core.interfaces.llm import LLMProvider
+from core.interfaces.speech import TTS
+from core.interfaces.types import (
+    AudioFrame,
+    ChatMessage,
+    GenerationParams,
+    LLMChunk,
+    ToolCallProposal,
+    ToolSpec,
+)
+from core.router import Router
+from core.speech_out import SpeechOut
+from core.telemetry import Telemetry, new_request_id, now_ms
+
+MALFUNCTION = "I believe I may be malfunctioning, sir."
+
+
+@dataclass
+class TurnResult:
+    request_id: str
+    transcript: str
+    reply: str = ""
+    tool_calls: list[ToolCallProposal] = field(default_factory=lambda: [])
+    retried: str | None = None  # "refusal" | "action"
+    dropped: list[tuple[str, str]] = field(default_factory=lambda: [])  # (sentence, shape)
+    first_audio_ms: float | None = None  # DAC time of the first reply sample
+    last_audio_ms: float | None = None
+    guard_hold_ms: float = 0.0
+    cancelled: bool = False
+    error: str | None = None
+
+
+@dataclass
+class _Attempt:
+    text: str = ""
+    calls: tuple[ToolCallProposal, ...] = ()
+    retry: str | None = None
+    out: SpeechOut | None = None
+
+
+class Orchestrator:
+    def __init__(
+        self,
+        llm: LLMProvider,
+        tts: TTS,
+        sink: AudioSink,
+        dispatcher: ToolDispatcher,
+        conversation: Conversation,
+        router: Router,
+        telemetry: Telemetry,
+        *,
+        guard: GuardConfig | None = None,
+        params: GenerationParams | None = None,
+        cached: Callable[[str], AudioFrame | None] | None = None,
+        clock: Callable[[], datetime] = lambda: datetime.now().astimezone(),
+    ) -> None:
+        self.llm = llm
+        self.tts = tts
+        self.sink = sink
+        self.dispatcher = dispatcher
+        self.conversation = conversation
+        self.router = router
+        self.telemetry = telemetry
+        self.guard = guard or GuardConfig()
+        self.params = params or GenerationParams(max_tokens=1024, temperature=0.7)
+        self.cached = cached
+        self.clock = clock
+        self._active: SpeechOut | None = None
+        self._outs: list[SpeechOut] = []
+        self._bg: set[asyncio.Task[None]] = set()
+
+    @property
+    def tools(self) -> Sequence[ToolSpec]:
+        return self.dispatcher.specs()
+
+    async def run_turn(self, transcript: str, *, speech_end_ms: float | None = None) -> TurnResult:
+        res = TurnResult(new_request_id(), transcript)
+        self._outs = []
+        self.router.route(transcript)
+        self.sink.begin()
+        msgs = self.conversation.begin_turn(transcript, self.clock())
+        spoken: list[str] = []
+        try:
+            first = await self._reply(msgs, transcript, res, retry_left=True)
+            spoken += first.out.spoken if first.out else []
+            if first.calls:
+                await self._tool_round(first, transcript, res, spoken)
+            else:
+                self.conversation.add_assistant(" ".join(spoken))
+            res.last_audio_ms = await self.sink.drain()
+        except asyncio.CancelledError:
+            res.cancelled = True
+            await self._stop_audio()
+            if self._active is not None:
+                spoken += [p for p in self._active.spoken if p not in spoken]
+            self.conversation.add_assistant(" ".join(spoken) + " [interrupted]")
+            raise
+        except Exception as e:  # degrade gracefully: say so, never go silent
+            res.error = f"{type(e).__name__}: {e}"
+            self.telemetry.event("turn_error", error=res.error)
+            await self._stop_audio()
+            await self._say_malfunction()
+        finally:
+            res.reply = " ".join(spoken)
+            self._finish_spans(res, speech_end_ms)
+        return res
+
+    # --- one model reply, guarded -------------------------------------------------------------
+
+    async def _reply(
+        self, msgs: list[ChatMessage], prompt: str, res: TurnResult, *, retry_left: bool
+    ) -> _Attempt:
+        a = await self._attempt(msgs, prompt, res, is_retry=False, retry_left=retry_left)
+        if a.retry is None:
+            return a
+        res.retried = a.retry
+        self.telemetry.event("guard_retry", kind=a.retry)
+        return await self._attempt(msgs, prompt, res, is_retry=True, retry_left=False)
+
+    async def _attempt(
+        self,
+        msgs: list[ChatMessage],
+        prompt: str,
+        res: TurnResult,
+        *,
+        is_retry: bool,
+        retry_left: bool,
+    ) -> _Attempt:
+        cfg = self.guard
+        out = self._active = SpeechOut(self.tts, self.sink, self.telemetry, self.cached)
+        self._outs.append(out)
+        a = _Attempt(out=out)
+        check = OpeningCheck(cfg, prompt, is_retry=is_retry)
+        seg = Segmenter()
+        pieces: list[str] = []  # pieces said before the verdict (to redo on DROP_OPENING)
+        if is_retry:
+            msgs = [*msgs, ChatMessage(role="assistant", content=cfg.prefill)]
+            out.say(cfg.prefill)
+        t0 = now_ms()
+        first_token: float | None = None
+        echo = cfg.prefill if is_retry else ""
+        stream: AsyncIterator[LLMChunk] = self.llm.stream_chat(
+            msgs, tools=self.tools, params=self.params
+        )
+
+        def say(piece: str) -> None:
+            in_opening = check.opening is None or piece in check.opening
+            if not in_opening and (k := sentence_offence(piece, actions=cfg.actions)):
+                res.dropped.append((piece, k))
+                self.telemetry.event("guard_drop", shape=k, chars=len(piece))
+                return
+            cur = a.out
+            assert cur is not None
+            if not cur.released:
+                pieces.append(piece)
+            cur.say(piece)
+
+        def decide(ended: bool) -> bool:
+            """Apply the opening verdict; True if the attempt must stop for a retry."""
+            if a.out is None or a.out.released:
+                return False
+            v = check.verdict(ended=ended, tool_calls=bool(a.calls), retry_left=retry_left)
+            if v is Verdict.WAIT:
+                return False
+            self.telemetry.event("guard_verdict", verdict=v.value, retry=is_retry)
+            if v in (Verdict.RETRY_REFUSAL, Verdict.RETRY_ACTION):
+                a.retry = "refusal" if v is Verdict.RETRY_REFUSAL else "action"
+                return True
+            if v is Verdict.DROP_OPENING:
+                self._redo_without_opening(a, check.opening or "", pieces, res, is_retry)
+            self._release(a.out, res)
+            return False
+
+        try:
+            async for chunk in stream:
+                if first_token is None and (chunk.text_delta or chunk.tool_calls):
+                    first_token = now_ms()
+                    self.telemetry.record("llm_first_token", t0, first_token, retry=is_retry)
+                if chunk.tool_calls:
+                    a.calls = chunk.tool_calls
+                if not chunk.text_delta:
+                    continue
+                delta = chunk.text_delta
+                if echo:  # llama-server may echo the prefill: never say it twice
+                    n = min(len(echo), len(delta))
+                    if delta[:n] == echo[:n]:
+                        echo, delta = echo[n:], delta[n:]
+                    else:
+                        echo = ""
+                    if not delta:
+                        continue
+                a.text += delta
+                check.feed(delta)
+                for piece in seg.feed(delta):
+                    if not pieces and a.out is out and not out.released:
+                        self.telemetry.record("first_piece", t0, now_ms(), retry=is_retry)
+                    say(piece)
+                if decide(ended=False):
+                    break
+        finally:
+            aclose = getattr(stream, "aclose", None)
+            if aclose is not None:
+                with contextlib.suppress(Exception):
+                    await aclose()
+        self.telemetry.record("llm_total", t0, now_ms(), chars=len(a.text), retry=is_retry)
+        if a.retry is None:
+            for piece in seg.flush():
+                say(piece)
+            decide(ended=True)
+        final = a.out
+        assert final is not None
+        if a.retry is not None:
+            await final.cancel()
+            return a
+        self._release(final, res)
+        await final.synthesized()
+        return a
+
+    def _redo_without_opening(
+        self, a: _Attempt, opening: str, pieces: list[str], res: TurnResult, is_retry: bool
+    ) -> None:
+        """Replace the held audio with the same pieces minus the opening sentence."""
+        old = a.out
+        assert old is not None
+        res.dropped.append((opening, "opening"))
+        self.telemetry.event("guard_drop", shape="opening", chars=len(opening))
+        task = asyncio.create_task(old.cancel())
+        self._bg.add(task)
+        task.add_done_callback(self._bg.discard)
+        new = self._active = SpeechOut(self.tts, self.sink, self.telemetry, self.cached)
+        self._outs.append(new)
+        if is_retry:
+            new.say(self.guard.prefill)
+        for p in pieces:
+            if p not in opening:
+                new.say(p)
+        a.out = new
+
+    def _release(self, out: SpeechOut | None, res: TurnResult) -> None:
+        if out is None or out.released:
+            return
+        out.release()
+        ready = out.first_audio_ready_ms
+        hold = max(0.0, (out.release_ms or 0.0) - ready) if ready is not None else 0.0
+        res.guard_hold_ms += hold
+        if out.release_ms is not None:
+            self.telemetry.record("guard_hold", out.release_ms - hold, out.release_ms)
+
+    # --- tools --------------------------------------------------------------------------------
+
+    async def _tool_round(
+        self, first: _Attempt, prompt: str, res: TurnResult, spoken: list[str]
+    ) -> None:
+        res.tool_calls = list(first.calls)
+        self.conversation.add_assistant(" ".join(spoken), first.calls)
+        for call in first.calls:
+            t0 = now_ms()
+            result = await self.dispatcher.execute(call, request_id=res.request_id)
+            self.telemetry.record(f"tool:{call.name}", t0, now_ms(), ok=result.ok)
+            self.conversation.add_tool_result(result)
+        second = await self._reply(
+            self.conversation.messages(), prompt, res, retry_left=res.retried is None
+        )
+        if second.calls:  # one tool round per turn
+            self.telemetry.event("tool_round_limit", proposed=len(second.calls))
+        said = second.out.spoken if second.out else []
+        spoken += said
+        self.conversation.add_assistant(" ".join(said))
+
+    # --- audio helpers ------------------------------------------------------------------------
+
+    async def _stop_audio(self) -> None:
+        if self._active is not None:
+            await self._active.cancel()
+        self.sink.stop()
+        await self.tts.cancel()
+
+    async def _say_malfunction(self) -> None:
+        with contextlib.suppress(Exception):
+            out = SpeechOut(self.tts, self.sink, self.telemetry, self.cached)
+            out.say(MALFUNCTION)
+            out.release()
+            await out.synthesized()
+            await self.sink.drain()
+
+    def _finish_spans(self, res: TurnResult, speech_end_ms: float | None) -> None:
+        res.first_audio_ms = self.sink.first_sample_ms
+        to_sink = [o.first_to_sink_ms for o in self._outs if o.first_to_sink_ms is not None]
+        if res.first_audio_ms is not None and to_sink and res.first_audio_ms >= min(to_sink):
+            self.telemetry.record("playout", min(to_sink), res.first_audio_ms)
+        if speech_end_ms is not None and res.first_audio_ms is not None:
+            self.telemetry.record(
+                "gate", speech_end_ms, res.first_audio_ms, clock="audio", retried=res.retried
+            )
