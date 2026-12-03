@@ -128,3 +128,27 @@ after the last audio sample: FOLLOW-UP for 8 s (speech_start needs no wake word)
 7. `bench_latency.py`, then the first live run and report.
 
 Each step is its own commit with tests; lint, pyright and pytest stay green.
+
+## As built (2026-12-02), and where it differs from the plan
+
+- **Files not in the plan:**
+  - `core/reply_rules.py`: the guard's rules, moved out of `scripts/bench/refusal_eval.py`, so the live guard, the eval and the training filter share one rule set.
+  - `core/speech_out.py`: one attempt's synthesis-and-hold pipe.
+  - `voice/sim_audio.py`: the simulated mic and output for the self-test and integration tests.
+- **No `voice/echo_gate.py`:** D55 moved echo handling to the speakers task, with real echo cancellation. Until then, a barge-in mode does the job: `any` for the glasses and headsets, `wake` for speakers (only the wake word interrupts).
+- **No conflicting dependency groups:** piper-tts resolves alongside kokoro-onnx. openwakeword's metadata is restated without tflite-runtime, which is Linux-only and has no cp312 wheels.
+- **Interface additions:**
+  - `TTS.synthesize(text)`: one piece at a time.
+  - `LLMChunk.tool_call_started`
+  - `ChatMessage.tool_calls`
+- **The guard on the live path:**
+  - **Opening:** the first sentence or 20 tokens, one retry, as in the bench guard.
+  - **An announced action** in the opening waits for the next sentence or the end of the reply. If a tool call follows, it's the persona's acknowledgment and plays.
+  - **A retry whose opening claims an action:** the bench reverted to the original reply. The original stream no longer exists on the live path, so that sentence is dropped instead.
+- **Added for latency, each measured** ([self-test report](../benchmarks/2026-12-02-voice-latency-selftest.md)):
+  - Piper's leading silence trimmed.
+  - The GPU primed while the user speaks.
+  - A cached "One moment, sir." when a reply opens with a tool call.
+  - Rare conversation trims with a background re-warm.
+- **STT partials:** built, but off by default. The final decode is what the budget counts, and partials have no consumer until the HUD exists.
+- **`replay`:** feeds a live run's own recorded utterances through the simulated mic, so it's repeatable without you. It doesn't use the speaker-to-mic acoustic path; that belongs to the speakers task.

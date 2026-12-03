@@ -25,13 +25,20 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
     3. llama-server runs only inside the benchmark harness so far. There is no Core-managed model-server service yet; that arrives with the voice loop.
 - [ ] Voice loop: mic → VAD → streaming STT → router → LLM → streaming TTS → speaker.
   - Approved and in progress on `feat/voice-loop` (D55, [plan](plans/2026-12-01-voice-loop.md)).
-  - Live runs: glasses as a Bluetooth headset first (no echo); speakers second, with echo cancellation so JARVIS never barges in on itself.
+  - **Built (2026-12-02), not merged:**
+    - wake word, VAD, STT, router v0, the fast model (v3 merged, D54), the live guard (D39 + D53), Piper with the phrase cache, `get_time` through the dispatcher
+    - spans on every stage; `python -m voice` runs it
+  - **Software self-test:** gate median 607 ms, p90 663 ms, all 20 turns under 800 ([report](benchmarks/2026-12-02-voice-latency-selftest.md)).
+  - **Not ticked until** the live run on the real audio clock ([O44](OPEN.md#o44-first-live-latency-run-on-the-glasses)), then merge.
+  - **Live runs:** the glasses as a Bluetooth headset first (no echo). Speakers second, as their own task with acoustic echo cancellation, so JARVIS's voice never triggers barge-in. Until then, `--barge-in wake` on speakers.
   - STT is picked (D26).
   - TTS is picked: Piper on the CPU plus a phrase cache (D29). Voice: en_GB-northern_english_male-medium, the default behind the TTS interface (D34, `JARVIS_TTS_VOICE`).
 - [ ] Custom "Jarvis" wake word (openWakeWord; ONNX on Windows, D20).
   - v0 uses the pretrained "hey jarvis" (D55). The custom model is owner task [O43](OPEN.md#o43-train-the-custom-jarvis-wake-word-in-colab).
 - [ ] Barge-in: speaking interrupts TTS within 200 ms.
+  - Built, with unit tests. Self-test: onset to stop call 47–56 ms. The audio-clock figure comes from O44.
 - [ ] 8-second follow-up window (no wake word needed).
+  - Built, with unit and integration tests. Live check in O44.
 - [x] `persona/persona.md` v0.1. Evidence: D36 (approved with the hard rules and character sections; 386 words).
   - v0.2 (D38): no claimed actions without a tool result; example lines are tone only. 442 words.
   - v0.3 (D42): the no-tool line only for device/service actions. 477 words, 639 system tokens, cached voice first token 139 ms ([persona v0.3 + QLoRA](benchmarks/2026-11-30-persona-v03-qlora.md)).
@@ -43,6 +50,7 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
     - Re-evaluate at the Phase 3 boundary.
 - [ ] Tool dispatcher with audit log. The LLM never executes tools directly (the full policy engine lands in Phase 3).
   - Design note: the dispatcher rejects any call naming a tool that isn't registered and executes nothing for it (D33).
+  - Built on `feat/voice-loop` (`664f032`): an append-only audit log at `%JARVIS_DATA_DIR%\audit\actions.jsonl`, and arguments checked against the schema's required keys. Ticked at merge.
 - [ ] Starter tools: time, weather, web search, open app, timers/alarms/reminders, media control.
 - [ ] Minimal desktop HUD (Tauri): live transcript, status, listening indicator.
   - Includes D51 (owner, 2026-12-01; PLAN "output fits the device"): when a reply contains commands, code or multi-step instructions, JARVIS speaks a short version and pushes the full text to the HUD unasked.
@@ -51,6 +59,7 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
   - Starter sets exist: 30 tool cases, 20 refusal items, 10 quality prompts (commit `bb3e0de`).
   - The 50-question suite and an `evals.run` runner don't exist yet.
 - [ ] Latency benchmark script and dashboard.
+  - Script built: `scripts/bench_latency.py` (`3be8273`), with live, self-test, replay and report modes. No dashboard yet.
   - Model and TTS benchmarks exist (`scripts/bench`).
   - There's no end-to-end voice-path latency script or dashboard yet.
 

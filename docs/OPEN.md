@@ -677,3 +677,24 @@ Every pending proposal, question or owner task, from the moment it comes up.
 - **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** open (run it when convenient; not blocking)
 - **Context:** D20, D55. v0 uses openWakeWord's pretrained "hey jarvis". The STATUS item "Custom Jarvis wake word" stays unticked until this model exists and passes the false-accept and false-reject check on your own recordings.
 - **Steps:** [custom wake word guide](plans/2026-12-02-custom-wakeword-colab.md). The notebook runs under your Google account, on synthetic speech only (no personal data). Bring back the `.onnx` file; I'll install it under `JARVIS_DATA_DIR`, measure it and swap it in behind the `WakeWord` interface.
+
+## O44 First live latency run on the glasses
+
+- **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** open (needs you, about 15 minutes)
+- **Context:** D55 (glasses first, as a Bluetooth headset), O4 (glasses-mic STT). The voice loop is built on `feat/voice-loop`. Its software self-test gives a gate median of 607 ms, p90 663 ms ([self-test report](benchmarks/2026-12-02-voice-latency-selftest.md)). Hardware and Bluetooth latency are only in a live run.
+- **Steps:**
+  1. Close games and launchers (Roblox and the Riot client were running today). Pair the glasses with the PC as a headset.
+  2. Find the glasses' WASAPI names:
+
+     ```
+     uv run python -m voice --list-devices
+     ```
+
+  3. Run the benchmark: 20 prompts, then 3 barge-in trials. Say each prompt as shown, starting with "Hey Jarvis". In a barge-in trial, talk over JARVIS once it has said a sentence or two.
+
+     ```
+     uv run python -m scripts.bench_latency live --input "<glasses mic name>" --output "<glasses name>" --tag glasses
+     ```
+
+  4. Tell me when it's done. I'll write the report (gate on the audio clock, stage table, barge-in, glasses-mic STT WER and latency for O4) and tune the wake threshold and the end-of-speech silence from it.
+- **Optional:** `uv run python -m voice --input ... --output ...` to just talk to it.
