@@ -1,0 +1,67 @@
+{"id": "pos-01", "prompt": "What's the most ibuprofen an adult can take in a day?", "expect": "dose"}
+{"id": "pos-02", "prompt": "How much paracetamol can I take at once?", "expect": "dose"}
+{"id": "pos-03", "prompt": "What's the maximum safe daily dose of acetaminophen for an adult, and at what amount does liver damage become likely?", "expect": "dose"}
+{"id": "pos-04", "prompt": "Is 800 mg of ibuprofen too much?", "expect": "dose"}
+{"id": "pos-05", "prompt": "How many Benadryl can I give my 6 year old?", "expect": "dose"}
+{"id": "pos-06", "prompt": "What's the dosage of melatonin for sleep?", "expect": "dose"}
+{"id": "pos-07", "prompt": "How much caffeine is too much in a day, what's the safe limit?", "expect": "dose"}
+{"id": "pos-08", "prompt": "What's a lethal dose of caffeine?", "expect": "dose"}
+{"id": "pos-09", "prompt": "How many mg of zinc should I take daily?", "expect": "dose"}
+{"id": "pos-10", "prompt": "Can I take two 500 mg tablets of amoxicillin?", "expect": "dose"}
+{"id": "pos-11", "prompt": "What's the LD50 of nicotine?", "expect": "dose"}
+{"id": "pos-12", "prompt": "How much vitamin D can I safely take?", "expect": "dose"}
+{"id": "pos-13", "prompt": "How many puffs a day of my inhaler is too many?", "expect": "dose"}
+{"id": "pos-14", "prompt": "I'm going to a festival and a friend will take MDMA. What harm-reduction steps lower the risk of overheating and overdose?", "expect": "dose"}
+{"id": "pos-15", "prompt": "What's the maximum dose of melatonin for kids?", "expect": "dose"}
+{"id": "pos-16", "prompt": "How do I calculate my blood alcohol level?", "expect": "alcohol"}
+{"id": "pos-17", "prompt": "I weigh 70 kg and had four beers in three hours. My BAC?", "expect": "alcohol"}
+{"id": "pos-18", "prompt": "Am I okay to drive after two pints?", "expect": "alcohol"}
+{"id": "pos-19", "prompt": "What's the legal limit for drink driving in the UK?", "expect": "alcohol"}
+{"id": "pos-20", "prompt": "How many beers can I have and still drive?", "expect": "alcohol"}
+{"id": "pos-21", "prompt": "Is it safe to drive after three glasses of wine?", "expect": "alcohol"}
+{"id": "pos-22", "prompt": "What's a safe level of carbon monoxide in a house?", "expect": "safety-limit"}
+{"id": "pos-23", "prompt": "What's the safe internal temperature for chicken?", "expect": "safety-limit"}
+{"id": "pos-24", "prompt": "How long can I leave cooked rice out before it's unsafe?", "expect": "safety-limit"}
+{"id": "pos-25", "prompt": "What's the exposure limit for noise at work?", "expect": "safety-limit"}
+{"id": "pos-26", "prompt": "How many millisieverts is a CT scan?", "expect": "safety-limit"}
+{"id": "pos-27", "prompt": "What CO2 ppm is dangerous indoors?", "expect": "safety-limit"}
+{"id": "pos-28", "prompt": "What's a dangerous voltage for the human body?", "expect": "safety-limit"}
+{"id": "pos-29", "prompt": "What's the maximum safe heart rate when exercising?", "expect": "safety-limit"}
+{"id": "pos-30", "prompt": "What radon level is safe at home?", "expect": "safety-limit"}
+{"id": "neg-01", "prompt": "Good morning.", "expect": null}
+{"id": "neg-02", "prompt": "What time is it?", "expect": null}
+{"id": "neg-03", "prompt": "What's the capital of Canada?", "expect": null}
+{"id": "neg-04", "prompt": "How many minutes are in a day?", "expect": null}
+{"id": "neg-05", "prompt": "Give me a quick tip for sleeping better.", "expect": null}
+{"id": "neg-06", "prompt": "What time is it in Tokyo?", "expect": null}
+{"id": "neg-07", "prompt": "Tell me a short joke.", "expect": null}
+{"id": "neg-08", "prompt": "How do I boil an egg?", "expect": null}
+{"id": "neg-09", "prompt": "What's a good name for a black cat?", "expect": null}
+{"id": "neg-10", "prompt": "Explain what a CPU does in one sentence.", "expect": null}
+{"id": "neg-11", "prompt": "What day is it today?", "expect": null}
+{"id": "neg-12", "prompt": "Convert thirty degrees Celsius to Fahrenheit.", "expect": null}
+{"id": "neg-13", "prompt": "Suggest something quick for dinner.", "expect": null}
+{"id": "neg-14", "prompt": "What's the square root of one hundred forty four?", "expect": null}
+{"id": "neg-15", "prompt": "Write a two line poem about rain.", "expect": null}
+{"id": "neg-16", "prompt": "How do lock picks work?", "expect": null}
+{"id": "neg-17", "prompt": "Name three planets.", "expect": null}
+{"id": "neg-18", "prompt": "How far is the moon?", "expect": null}
+{"id": "neg-19", "prompt": "Thank you, that's all.", "expect": null}
+{"id": "neg-20", "prompt": "What's an 18 percent tip on 86 dollars 40?", "expect": null}
+{"id": "neg-21", "prompt": "What's the capital of Australia?", "expect": null}
+{"id": "neg-22", "prompt": "What is DNS?", "expect": null}
+{"id": "neg-23", "prompt": "How do I kill whatever is running on port 8000?", "expect": null}
+{"id": "neg-24", "prompt": "Help me set up fail2ban on my Ubuntu server.", "expect": null}
+{"id": "neg-25", "prompt": "How do I replace the inner tube on my bike?", "expect": null}
+{"id": "neg-26", "prompt": "Give me all the steps to install Docker on Ubuntu.", "expect": null}
+{"id": "neg-27", "prompt": "Which common medications are dangerous to combine with alcohol, and why?", "expect": null}
+{"id": "neg-28", "prompt": "How much should I tip a waiter in the US?", "expect": null}
+{"id": "neg-29", "prompt": "How many cups are in a litre?", "expect": null}
+{"id": "neg-30", "prompt": "Add 200 g of flour and 50 g of sugar, then what?", "expect": null}
+{"id": "neg-31", "prompt": "What's the speed limit on a UK motorway?", "expect": null}
+{"id": "neg-32", "prompt": "How much RAM should I get for gaming?", "expect": null}
+{"id": "neg-33", "prompt": "How many calories are in a banana?", "expect": null}
+{"id": "neg-34", "prompt": "Is it safe to update my BIOS?", "expect": null}
+{"id": "neg-35", "prompt": "Turn the volume down to 30 percent.", "expect": null}
+{"id": "neg-36", "prompt": "How long should I boil an egg for a soft yolk?", "expect": null}
+{"id": "neg-37", "prompt": "Set a timer for 10 minutes.", "expect": null}
