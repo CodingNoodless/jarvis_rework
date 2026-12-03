@@ -98,6 +98,7 @@ class Orchestrator:
         self._active: SpeechOut | None = None
         self._outs: list[SpeechOut] = []
         self._bg: set[asyncio.Task[None]] = set()
+        self._warm: asyncio.Task[None] | None = None
 
     @property
     def tools(self) -> Sequence[ToolSpec]:
@@ -106,6 +107,8 @@ class Orchestrator:
     async def run_turn(self, transcript: str, *, speech_end_ms: float | None = None) -> TurnResult:
         res = TurnResult(new_request_id(), transcript)
         self._outs = []
+        if self._warm is not None and not self._warm.done():
+            self._warm.cancel()  # live voice wins over the re-warm
         self.router.route(transcript)
         self.sink.begin()
         msgs = self.conversation.begin_turn(transcript, self.clock())
@@ -133,7 +136,20 @@ class Orchestrator:
         finally:
             res.reply = " ".join(spoken)
             self._finish_spans(res, speech_end_ms)
+        if not res.cancelled and self.conversation.trim():
+            self._warm = asyncio.create_task(self._rewarm())
         return res
+
+    async def _rewarm(self) -> None:
+        """After a trim, cache the new prefix while nobody is talking (one-token request)."""
+        t0 = now_ms()
+        msgs = [*self.conversation.messages(), ChatMessage(role="user", content=".")]
+        with contextlib.suppress(Exception):
+            async for _ in self.llm.stream_chat(
+                msgs, tools=self.tools, params=GenerationParams(max_tokens=1)
+            ):
+                pass
+        self.telemetry.record("prefix_rewarm", t0, now_ms())
 
     # --- one model reply, guarded -------------------------------------------------------------
 

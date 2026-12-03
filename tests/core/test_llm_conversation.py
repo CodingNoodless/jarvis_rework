@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 
 from core.config import Settings
-from core.conversation import Conversation
+from core.conversation import Conversation, estimate_tokens
 from core.interfaces import LLMProvider
 from core.interfaces.types import (
     ChatMessage,
@@ -132,13 +132,22 @@ def test_conversation_keeps_tool_round() -> None:
     assert roles[-2:] == ["assistant", "tool"]
 
 
-def test_conversation_trims_whole_turns_and_resets_when_idle() -> None:
-    c = Conversation("P", max_messages=7)
-    for i in range(5):
-        c.begin_turn(f"q{i}", NOW + timedelta(seconds=i))
-        c.add_assistant(f"a{i}")
-    assert len(c.history) <= 7
+def test_conversation_trims_rarely_and_in_one_step() -> None:
+    c = Conversation("P", high_tokens=200, low_tokens=100)
+    trims = 0
+    for i in range(30):
+        c.begin_turn(f"question {i} " + "x" * 40, NOW + timedelta(seconds=i))
+        c.add_assistant(f"answer {i} " + "y" * 60)
+        trims += c.trim()
+    assert 1 <= trims <= 10  # not every turn: the cached prefix survives most turns
     assert c.history[0].content.startswith("Now:")
+    assert estimate_tokens(c.history) <= 200
+
+
+def test_conversation_resets_when_idle() -> None:
+    c = Conversation("P")
+    c.begin_turn("q", NOW)
+    c.add_assistant("a")
     c.begin_turn("later", NOW + timedelta(hours=2))
     assert [m.content for m in c.history if m.role == "user"] == ["later"]
 
