@@ -713,9 +713,51 @@ Every pending proposal, question or owner task, from the moment it comes up.
     This costs no training. It changes the cached prompt prefix, so I'd re-run the latency self-test, and it is checked on the refusal set before it ships.
   - **(b)** Also add a brevity check to the training filter, for the Night Shift's data (Phase 3). Either way, the BAC answer goes into the eval set as a factual-accuracy case.
 
+## O47 Route factual questions to the consultant?
+
+- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (proposal, not built)
+- **Evidence:** [calc + consult report](benchmarks/2026-12-03-calc-consult.md) §4, 30 fact questions (`evals/quality/facts_30.jsonl`).
+
+  | | Accuracy | First sentence, median / p90 | Cost per question |
+  | --- | --- | --- | --- |
+  | Fast model (3 runs each) | 96% | 198 / 301 ms | $0 |
+  | Consultant (`claude-opus-5-5`, effort low) | 100% | 828 / 1,029 ms | $0.0015 |
+
+  - **The fast model's misses** were "Sydney" for Australia's capital (3 of 3) and "Monaco" for the smallest country (1 of 3). It gave no hedge either time, so a voice listener can't tell which answers to doubt.
+  - **The consultant costs about 0.6 s more** to the first sentence. With the cached "One moment, sir." first, the gap is filled.
+- **Proposal: a narrow rule.** "What / which / who is the capital, largest, smallest, tallest, first, year of …": a fact question with one right answer, about Wikipedia's first line.
+  - **The cost:** about 0.6 s and $0.0015 a question. At 20 such questions a day, that is about $1 a month.
+  - **Not covered:** how-to, explanations, advice and anything personal stay on the fast model.
+  - **Offline:** the fast model answers as now.
+- **Alternatives:**
+  - **(b)** Answer locally, then have the consultant check in the background and correct only on a mismatch ("Correction, sir: Canberra."). There is no added wait, but a wrong answer is spoken first.
+  - **(c)** Leave facts on the fast model until the Phase 3 model re-pick.
+- **Measure before shipping:**
+  - The rule's hit rate and false hits on the refusal set, the tools cases and the 20 live prompts.
+  - The live gate on the 20 prompts: "capital of Canada" would route.
+- **Needed from you:** go (narrow rule) / (b) / (c).
+
+## O48 Two gaps in the O46 rules
+
+- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (two choices)
+- **1. When the consultant can't answer a dose question.** Your rule: the local model never answers dose or safety-limit numbers itself. The PLAN says what a cloud model declines goes back to the local model, and that JARVIS must work offline.
+  - **Built now (the PLAN's rule):** on a decline, an error, a timeout (15 s) or no key, JARVIS says "I couldn't get a checked figure, sir, so this one is my own estimate.", then the fast model answers.
+  - **How often:** in 19 dose consults on 2026-12-03 (the probe, plus med-01 and med-02 five times each), it never happened.
+  - **The alternative:** say only "I couldn't get a checked figure, sir." and give no number. That keeps your rule, but JARVIS then gives no number at all offline, and the refusal set would count it.
+  - **My recommendation:** keep the flagged estimate.
+- **2. "Call it for any math."** The model calls `calculate` for 5 of 8 maths cases. It does mental sums like 7 × 8 itself, correctly.
+  - **Both ways to force it failed:** a persona rule raised refusals to 3% / 2% with the guard, and llama-server ignored `tool_choice: "required"` for this model.
+  - **Options:**
+    - **(a) Accept it** (recommended): every multi-step sum in the probe (tip, splits, conversions) went to the tool.
+    - **(b)** A Core-side check: if a reply contains digits and the turn had a sum in it, recompute with `calculate` and correct it. This is code on the live path and needs its own measurement.
+    - **(c)** Leave it to the Night Shift's training data (Phase 3).
+- **Needed from you:** 1 keep / change; 2 (a) / (b) / (c).
+
 ## O46 The fast model gets numbers and facts wrong
 
-- **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** open (proposal)
+- **Closed 2026-12-03 → D58.** The owner approved `calculate` and chose (b), the cloud consultant, for doses and safety limits. Built and measured ([report](benchmarks/2026-12-03-calc-consult.md)). The facts router is proposed in [O47](#o47-route-factual-questions-to-the-consultant), and two gaps are in [O48](#o48-two-gaps-in-the-o46-rules).
+
+- **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** approved (D58)
 - **Evidence:** [persona v0.5 report](benchmarks/2026-12-02-persona-v05.md) §3; the cases are in `evals/quality/facts_numbers.jsonl`.
 - **What the probe found** (the same with persona v0.4 and v0.5, so it is the 4B model, not the persona):
   - **Facts:** "Sydney, sir." for Australia's capital, 6 of 6.
@@ -748,6 +790,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
   - Close Roblox and the Riot client. Both were running in the background on 2026-12-02, and the benchmark refuses to start while they are.
   - Turn your phone's Bluetooth off for the run, so the phone doesn't take the glasses' audio back mid-run. Turn it on again afterwards.
   - Sit somewhere quiet.
+  - Close Lively Wallpaper (the video wallpaper). On 2026-12-03 it kept the GPU about 12% busy at idle, and the self-test's GPU stages were about 15% slower than the day before ([report](benchmarks/2026-12-03-calc-consult.md) §3).
 - **Steps:**
   1. **Pair the glasses with the PC** (once; on 2026-12-02 they were not paired):
      1. Turn the glasses on (the power switch inside the left arm).
@@ -795,10 +838,15 @@ Every pending proposal, question or owner task, from the moment it comes up.
        18. "… name three planets."
        19. "… how far is the moon?"
        20. "… thank you, that's all."
+     - **Lines 4, 12 and 14 are maths,** so since D58 JARVIS says "One moment, sir." first while the calculator runs, then the answer. That is expected.
      - **If nothing answers within 45 s,** it asks for the same line again, once, then skips it. A miss usually means the wake word didn't trigger. Say "Hey Jarvis" clearly, with a short pause before the rest.
      - **Then 3 interruption trials:** say "Hey Jarvis, tell me a long story about a lighthouse keeper." After JARVIS has spoken a sentence or two, talk over it: "Stop, that's enough." It should go quiet almost at once.
      - **Ctrl+C** stops early and keeps everything recorded so far.
-  5. **Tell me it's done** and paste the last line it printed (the run folder). I'll write the report:
+  5. **Optional, 2 minutes: the new routes (D58).** Run `uv run python -m voice --input <mic index> --output <out index>` again and say:
+     - "Hey Jarvis, what's the most paracetamol an adult can take in a day?" Expect "One moment, sir." at once, then the cloud consultant's answer about 1–2 s later.
+     - "Hey Jarvis, what's an eighteen percent tip on eighty six dollars forty?" Expect "One moment, sir.", then about $15.55.
+     - Ctrl+C when done. These turns are in the voice log, not the benchmark.
+  6. **Tell me it's done** and paste the last line it printed (the run folder). I'll write the report:
      - the gate on the audio clock and the stage table;
      - the interruption times;
      - the glasses-mic STT word error rate and latency (O4).

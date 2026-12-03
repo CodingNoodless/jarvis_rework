@@ -17,17 +17,20 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
+from core.brief import split_names
 from core.config import Settings, get_settings
 from core.conversation import Conversation
 from core.guard import GuardConfig
 from core.interfaces.audio import AudioSink, AudioSource
 from core.interfaces.types import ChatMessage, GenerationParams
+from core.llm.anthropic_consultant import from_settings as make_consultant
 from core.llm.openai_compat import OpenAICompatLLM
 from core.orchestrator import Orchestrator
 from core.router import Router
 from core.services.llama_server import FastModelServer
 from core.telemetry import JsonlSink, MemorySink, Telemetry, now_ms
 from policy.dispatcher import Dispatcher
+from tools.calculate import make_calculate
 from tools.time_tool import make_get_time
 from voice.local_audio import LocalMic, LocalSpeaker
 from voice.loop import LoopConfig, State, VoiceLoop
@@ -117,12 +120,19 @@ async def build(
     source: AudioSource = local_mic if local_mic is not None else mic  # type: ignore[assignment]
     persona = (REPO_ROOT / s.persona_file).read_text(encoding="utf-8")
     llm = OpenAICompatLLM(s.llm_fast_url)
+    consultant = make_consultant(s) if s.consult_doses else None
+    print("consultant:", consultant.model if consultant else "off (doses answered locally, "
+          "flagged unchecked)", flush=True)  # fmt: skip
+    tools = [make_get_time(), make_calculate()]
     orch = Orchestrator(
-        llm, tts, spk, Dispatcher(s.data_dir / "audit" / "actions.jsonl", [make_get_time()]),
-        Conversation(persona), Router(tel), tel,
+        llm, tts, spk, Dispatcher(s.data_dir / "audit" / "actions.jsonl", tools),
+        Conversation(persona), Router(tel, consult_doses=s.consult_doses), tel,
         guard=GuardConfig(opening_tokens=s.guard_opening_tokens, actions=s.guard_actions),
         params=GenerationParams(max_tokens=s.reply_max_tokens, temperature=s.reply_temperature),
         cached=cache.get,
+        consultant=consultant,
+        consult_names=split_names(s.consultant_strip_names),
+        consult_cap_usd=min(s.consult_turn_cap_usd, s.consultant_task_cap_usd),
     )  # fmt: skip
     print(f"prefix cached in {await warm(llm, persona, orch):.0f} ms", flush=True)
     loop = VoiceLoop(

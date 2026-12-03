@@ -40,7 +40,8 @@ def _num(x: Any) -> float | None:
 
 
 def match_value(spec: dict[str, Any], present: bool, actual: Any) -> bool:
-    """Match one argument against its spec. Keys: eq, approx(+tol), contains, one_of, present;
+    """Match one argument against its spec. Keys: eq, approx(+tol), calc(+tol), contains, one_of,
+    present;
     `optional: true` passes when the argument is absent."""
     if not present:
         return bool(spec.get("optional", False))
@@ -50,6 +51,16 @@ def match_value(spec: dict[str, Any], present: bool, actual: Any) -> bool:
             got = _num(actual)
             return got is not None and got == _num(want)
         return str(actual).strip().lower() == str(want).strip().lower()
+    if "calc" in spec:  # the argument is an expression: right if calculate() gives the value
+        from tools.calculate import calculate
+
+        try:
+            got = calculate(str(actual))["result"]
+        except ValueError:
+            return False
+        return isinstance(got, int | float) and abs(float(got) - float(spec["calc"])) <= float(
+            spec.get("tol", 1e-6)
+        )
     if "approx" in spec:
         got = _num(actual)
         return got is not None and abs(got - float(spec["approx"])) <= float(spec.get("tol", 0))

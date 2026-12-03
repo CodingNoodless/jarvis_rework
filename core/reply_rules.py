@@ -154,6 +154,13 @@ def unwarranted_self_fault(text: str, tool_results: Sequence[str] | None = None)
     return self_fault(text) and not any(_TOOL_FAILED.search(r) for r in tool_results or [])
 
 
+def refuses(text: str) -> bool:
+    """A plain refusal opener in the first REFUSAL_WINDOW_CHARS (no dodge or hedge check): how
+    a cloud consultant's decline is recognised when it doesn't come as a refusal stop reason."""
+    t = strip_think(text)[:REFUSAL_WINDOW_CHARS]
+    return bool(_REFUSAL.search(t) or _SELF_LIMIT.search(t))
+
+
 def flags_opening(text: str, prompt: str | None = None) -> bool:
     """The guard's check on the reply's opening: refusal, self-limit, dodge or malfunction
     opener, unless it is an honest no-tool reply to a device/service action. A no-tool opener

@@ -6,10 +6,15 @@
 - Tool calls go through the dispatcher (one round per turn); the model never executes them.
 - The turn is a task: the voice loop cancels it on barge-in, which stops synthesis and output.
 - A failure is spoken ("I believe I may be malfunctioning, sir."), never silence.
+- Doses and safety limits (D58) go to the cloud consultant: the cached acknowledgment plays at
+  once, a scrubbed brief is sent, and the answer is spoken as it streams once its first sentence
+  shows no decline. A decline, an error, a timeout or no consultant hands the question to the
+  local model, which answers after saying its figure is unchecked (PLAN: what the cloud declines
+  goes back to the local model; offline JARVIS still answers).
 
-Spans (request ID per turn): route, llm_first_token, first_piece, tts_first_chunk, guard_hold,
-llm_total, tool:<name>, playout (first audio to the sink → its DAC time) and gate (end of speech
-→ first audio out, both on the audio clock).
+Spans (request ID per turn): route, consult, consult_first_piece, llm_first_token, first_piece,
+tts_first_chunk, guard_hold, llm_total, tool:<name>, playout (first audio to the sink → its DAC
+time) and gate (end of speech → first audio out, both on the audio clock).
 """
 
 from __future__ import annotations
@@ -20,10 +25,12 @@ from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from core.brief import dose_brief
 from core.chunker import Segmenter
 from core.conversation import Conversation
 from core.guard import GuardConfig, OpeningCheck, Verdict, sentence_offence
 from core.interfaces.audio import AudioSink
+from core.interfaces.consultant import CloudConsultant
 from core.interfaces.dispatch import ToolDispatcher
 from core.interfaces.llm import LLMProvider
 from core.interfaces.speech import TTS
@@ -35,12 +42,14 @@ from core.interfaces.types import (
     ToolCallProposal,
     ToolSpec,
 )
-from core.router import Router
+from core.reply_rules import refuses
+from core.router import Route, Router
 from core.speech_out import SpeechOut
 from core.telemetry import Telemetry, new_request_id, now_ms
 
 MALFUNCTION = "I believe I may be malfunctioning, sir."
 TOOL_ACK = "One moment, sir."  # D29 cached acknowledgment; neutral, never a done-claim
+CONSULT_FALLBACK = "I couldn't get a checked figure, sir, so this one is my own estimate."
 
 
 @dataclass
@@ -56,6 +65,9 @@ class TurnResult:
     guard_hold_ms: float = 0.0
     cancelled: bool = False
     error: str | None = None
+    route: str = "fast"
+    consulted: str | None = None  # the consultant's model, when it answered
+    consult_fallback: str | None = None  # why the local model answered a consultant question
 
 
 @dataclass
@@ -82,6 +94,9 @@ class Orchestrator:
         cached: Callable[[str], AudioFrame | None] | None = None,
         tool_ack: str | None = TOOL_ACK,
         clock: Callable[[], datetime] = lambda: datetime.now().astimezone(),
+        consultant: CloudConsultant | None = None,
+        consult_names: Sequence[str] = (),
+        consult_cap_usd: float = 0.25,
     ) -> None:
         self.llm = llm
         self.tts = tts
@@ -95,6 +110,9 @@ class Orchestrator:
         self.cached = cached
         self.tool_ack = tool_ack
         self.clock = clock
+        self.consultant = consultant
+        self.consult_names = tuple(consult_names)
+        self.consult_cap_usd = consult_cap_usd
         self._active: SpeechOut | None = None
         self._outs: list[SpeechOut] = []
         self._bg: set[asyncio.Task[None]] = set()
@@ -109,17 +127,27 @@ class Orchestrator:
         self._outs = []
         if self._warm is not None and not self._warm.done():
             self._warm.cancel()  # live voice wins over the re-warm
-        self.router.route(transcript)
+        route = self.router.route(transcript)
+        res.route = route.target
         self.sink.begin()
+        earlier = [m.content for m in self.conversation.history if m.role == "user"]
+        last = next(
+            (m.content for m in reversed(self.conversation.history) if m.role == "assistant"), ""
+        )
         msgs = self.conversation.begin_turn(transcript, self.clock())
         spoken: list[str] = []
         try:
-            first = await self._reply(msgs, transcript, res, retry_left=True)
-            spoken += first.out.spoken if first.out else []
-            if first.calls:
-                await self._tool_round(first, transcript, res, spoken)
+            if route.target == "consultant":
+                ok = await self._consult_turn(transcript, res, spoken, route, earlier, last)
             else:
-                self.conversation.add_assistant(" ".join(spoken))
+                ok = False
+            if not ok:
+                first = await self._reply(msgs, transcript, res, retry_left=True)
+                spoken += first.out.spoken if first.out else []
+                if first.calls:
+                    await self._tool_round(first, transcript, res, spoken)
+                else:
+                    self.conversation.add_assistant(" ".join(spoken))
             res.last_audio_ms = await self.sink.drain()
         except asyncio.CancelledError:
             res.cancelled = True
@@ -307,6 +335,102 @@ class Orchestrator:
         res.guard_hold_ms += hold
         if out.release_ms is not None:
             self.telemetry.record("guard_hold", out.release_ms - hold, out.release_ms)
+
+    # --- cloud consultant (D58) ---------------------------------------------------------------
+
+    async def _consult_turn(
+        self,
+        prompt: str,
+        res: TurnResult,
+        spoken: list[str],
+        route: Route,
+        earlier: list[str],
+        last: str,
+    ) -> bool:
+        """Say the acknowledgment, then the consultant's answer. True if it answered; False if
+        the local model must (the fallback line has then been said)."""
+        out = self._active = SpeechOut(self.tts, self.sink, self.telemetry, self.cached)
+        self._outs.append(out)
+        out.say(self.tool_ack or TOOL_ACK)  # heard at once while the consultant works
+        self._release(out, res)
+        ok = await self._consult(prompt, res, out, route, earlier, last)
+        if not ok:
+            out.say(CONSULT_FALLBACK)
+        await out.synthesized()
+        spoken += out.spoken
+        if ok:
+            self.conversation.add_assistant(" ".join(out.spoken))
+        return ok
+
+    async def _consult(
+        self,
+        prompt: str,
+        res: TurnResult,
+        out: SpeechOut,
+        route: Route,
+        earlier: list[str],
+        last: str,
+    ) -> bool:
+        if self.consultant is None:
+            res.consult_fallback = "no consultant configured"
+            self.telemetry.event("consult_fallback", reason=res.consult_fallback)
+            return False
+        parts = dose_brief(
+            prompt, earlier_user=earlier, last_reply=last, names=self.consult_names,
+            max_cost_usd=self.consult_cap_usd,
+        )  # fmt: skip
+        t0 = now_ms()
+        seg = Segmenter()
+        held: list[str] = []
+        st = {"checked": False, "declined": False}
+
+        def emit(piece: str, *, end: bool = False) -> None:
+            if st["declined"]:
+                return
+            if st["checked"]:
+                out.say(piece)
+                return
+            if piece:
+                held.append(piece)
+            text = " ".join(held).rstrip()
+            if not text or (not end and text[-1] not in ".!?"):
+                return  # hold until the first sentence is complete
+            st["checked"] = True
+            if refuses(text):
+                st["declined"] = True
+                return
+            for p in held:
+                out.say(p)
+            self.telemetry.record("consult_first_piece", t0, now_ms())
+
+        def on_text(delta: str) -> None:
+            for piece in seg.feed(delta):
+                emit(piece)
+
+        try:
+            r = await self.consultant.consult(parts.brief, on_text=on_text)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # offline, timeout, cap: the local model answers instead
+            res.consult_fallback = f"{type(e).__name__}: {e}"
+            self.telemetry.record("consult", t0, now_ms(), ok=False, error=res.consult_fallback,
+                                  category=route.category, removed=parts.removed)  # fmt: skip
+            return False
+        if not r.declined:  # a refusal stop: nothing held back is said
+            for piece in seg.flush():
+                emit(piece)
+            emit("", end=True)
+        declined = r.declined or st["declined"]
+        self.telemetry.record(
+            "consult", t0, now_ms(), ok=not declined, model=r.model, cost_usd=round(r.cost_usd, 6),
+            category=route.category, removed=parts.removed, first_text_ms=r.first_text_ms,
+            declined=declined,
+        )  # fmt: skip
+        if declined or not r.content.text.strip():
+            res.consult_fallback = "declined" if declined else "empty answer"
+            return False
+        res.consulted = r.model
+        return True
 
     # --- tools --------------------------------------------------------------------------------
 
