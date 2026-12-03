@@ -195,3 +195,16 @@ async def test_silent_tool_call_gets_the_cached_acknowledgment(tmp_path: Path) -
     assistant = [m for m in o.conversation.messages() if m.role == "assistant"]
     assert assistant[0].content == "One moment, sir."
     assert assistant[0].tool_calls == (call,)
+
+
+class BrokenSink(FakeSink):
+    async def play(self, frame: AudioFrame) -> None:
+        raise OSError("device gone")
+
+
+async def test_a_failing_output_device_does_not_crash_the_turn(tmp_path: Path) -> None:
+    o, _, spans, _ = build(ScriptedLLM(("Hello, sir. All is well.", ())), tmp_path)
+    o.sink = BrokenSink()
+    res = await o.run_turn("hi")
+    assert res.error is not None
+    assert "turn_error" in names(spans)

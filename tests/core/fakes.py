@@ -64,7 +64,8 @@ class FakeTTS:
     async def synthesize(self, text: str, *, voice: str | None = None) -> AsyncIterator[AudioFrame]:
         await asyncio.sleep(self.delay_s)
         self.synthesized.append((text, now_ms()))
-        yield AudioFrame(text.encode("utf-8"), self.sample_rate)
+        pcm = text.encode("utf-8")
+        yield AudioFrame(pcm + b" " * (len(pcm) % 2), self.sample_rate)  # whole 16-bit samples
 
     async def synthesize_stream(
         self, text: AsyncIterator[str], *, voice: str | None = None
@@ -90,7 +91,7 @@ class FakeSink:
 
     async def play(self, frame: AudioFrame) -> None:
         t = now_ms()
-        self.played.append((frame.pcm.decode("utf-8"), t))
+        self.played.append((frame.pcm.decode("utf-8").rstrip(" "), t))
         if self._first is None:
             self._first = t
 

@@ -5,7 +5,6 @@ their audio is held until the guard releases playback (D55: hold playback, never
 from __future__ import annotations
 
 import asyncio
-import contextlib
 from collections.abc import Callable
 
 from core.chunker import speakable
@@ -73,10 +72,13 @@ class SpeechOut:
         """Drop everything not yet played: synthesis, held audio and (if released) the sink."""
         self._worker.cancel()  # closes the synthesis in progress (only this attempt's)
         self._feeder.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await self._worker
-        with contextlib.suppress(asyncio.CancelledError):
-            await self._feeder
+        for task in (self._worker, self._feeder):
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            except Exception as e:  # cleanup must never raise: it runs on the failure path
+                self.telemetry.event("speech_out_error", error=f"{type(e).__name__}: {e}")
         self._held.clear()
         if self.released:
             self.sink.stop()
