@@ -123,7 +123,10 @@ class OpenAICompatLLM:
                     continue
                 choice = choices[0]
                 delta = cast(dict[str, Any], choice.get("delta") or {})
-                for tc in cast(list[dict[str, Any]], delta.get("tool_calls") or []):
+                tcs = cast(list[dict[str, Any]], delta.get("tool_calls") or [])
+                if tcs and not calls:
+                    yield LLMChunk(tool_call_started=True)
+                for tc in tcs:
                     acc = calls.setdefault(int(tc.get("index", 0)), _CallAcc())
                     acc.id = str(tc.get("id") or acc.id)
                     fn = cast(dict[str, Any], tc.get("function") or {})

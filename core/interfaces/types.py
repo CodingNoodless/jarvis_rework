@@ -148,6 +148,8 @@ class LLMChunk(BaseModel):
     text_delta: str = ""
     tool_calls: tuple[ToolCallProposal, ...] = ()
     finish_reason: Literal["stop", "length", "tool_calls"] | None = None
+    tool_call_started: bool = False
+    """Set once, on the first streamed piece of a tool call (complete calls come at the end)."""
 
 
 class ProviderHealth(BaseModel):

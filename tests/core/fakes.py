@@ -45,6 +45,8 @@ class ScriptedLLM:
         for i, w in enumerate(words):
             await asyncio.sleep(self.delay_s)
             yield LLMChunk(text_delta=w + (" " if i < len(words) - 1 else ""))
+        if calls:
+            yield LLMChunk(tool_call_started=True)
         yield LLMChunk(tool_calls=calls, finish_reason="tool_calls" if calls else "stop")
 
     async def health(self) -> ProviderHealth:

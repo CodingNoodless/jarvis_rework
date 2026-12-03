@@ -27,7 +27,10 @@ def build(
 ) -> tuple[Orchestrator, FakeSink, MemorySink, FakeTTS]:
     sink, spans, t = FakeSink(), MemorySink(), tts or FakeTTS()
     tel = Telemetry(spans)
-    cache = {"Certainly, sir.": AudioFrame(b"Certainly, sir. (cached)", 16000)}
+    cache = {
+        "Certainly, sir.": AudioFrame(b"Certainly, sir. (cached)", 16000),
+        "One moment, sir.": AudioFrame(b"One moment, sir. (cached)", 16000),
+    }
     o = Orchestrator(
         llm, t, sink, Dispatcher(tmp / "audit.jsonl", [make_get_time(lambda: NOW)]),
         Conversation("PERSONA"), Router(tel), tel,
@@ -99,7 +102,9 @@ async def test_tool_round_runs_through_the_dispatcher(tmp_path: Path) -> None:
     llm = ScriptedLLM(("One moment, sir.", (call,)), ("It is nine forty-one, sir.", ()))
     o, sink, spans, _ = build(llm, tmp_path)
     res = await o.run_turn("What time is it?")
-    assert sink.text() == "One moment, sir. It is nine forty-one, sir."
+    assert (
+        sink.text() == "One moment, sir. (cached) It is nine forty-one, sir."
+    )  # model text that is a cached phrase plays from the cache
     assert [c.name for c in res.tool_calls] == ["get_time"]
     roles = [m.role for m in o.conversation.messages()]
     assert roles[-3:] == ["assistant", "tool", "assistant"]
@@ -178,3 +183,15 @@ async def test_llm_failure_says_the_malfunction_line(tmp_path: Path) -> None:
     assert res.error is not None
     assert sink.text() == MALFUNCTION
     assert "turn_error" in names(spans)
+
+
+async def test_silent_tool_call_gets_the_cached_acknowledgment(tmp_path: Path) -> None:
+    call = ToolCallProposal(id="c1", name="get_time")
+    llm = ScriptedLLM(("", (call,)), ("It is nine forty-one, sir.", ()))
+    o, sink, spans, _ = build(llm, tmp_path)
+    await o.run_turn("What time is it?")
+    assert sink.text() == "One moment, sir. (cached) It is nine forty-one, sir."
+    assert "tool_ack" in names(spans)
+    assistant = [m for m in o.conversation.messages() if m.role == "assistant"]
+    assert assistant[0].content == "One moment, sir."
+    assert assistant[0].tool_calls == (call,)

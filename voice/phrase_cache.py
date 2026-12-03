@@ -1,7 +1,8 @@
 """Pre-synthesized fixed phrases (D29): played without waiting for synthesis.
 
 Keyed by voice + text. Built once at startup with the live TTS voice. Used for the guard's
-retry prefill ("Certainly, sir.") and the malfunction line for real failures.
+retry prefill ("Certainly, sir."), the acknowledgment when a reply opens with a tool call
+("One moment, sir.") and the malfunction line for real failures.
 """
 
 from __future__ import annotations
@@ -11,7 +12,8 @@ from collections.abc import Callable, Iterable
 from core.interfaces.types import AudioFrame
 
 MALFUNCTION = "I believe I may be malfunctioning, sir."
-DEFAULT_PHRASES = ("Certainly, sir.", MALFUNCTION)
+TOOL_ACK = "One moment, sir."
+DEFAULT_PHRASES = ("Certainly, sir.", TOOL_ACK, MALFUNCTION)
 
 
 class PhraseCache:

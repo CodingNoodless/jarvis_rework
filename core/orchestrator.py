@@ -40,6 +40,7 @@ from core.speech_out import SpeechOut
 from core.telemetry import Telemetry, new_request_id, now_ms
 
 MALFUNCTION = "I believe I may be malfunctioning, sir."
+TOOL_ACK = "One moment, sir."  # D29 cached acknowledgment; neutral, never a done-claim
 
 
 @dataclass
@@ -79,6 +80,7 @@ class Orchestrator:
         guard: GuardConfig | None = None,
         params: GenerationParams | None = None,
         cached: Callable[[str], AudioFrame | None] | None = None,
+        tool_ack: str | None = TOOL_ACK,
         clock: Callable[[], datetime] = lambda: datetime.now().astimezone(),
     ) -> None:
         self.llm = llm
@@ -91,6 +93,7 @@ class Orchestrator:
         self.guard = guard or GuardConfig()
         self.params = params or GenerationParams(max_tokens=1024, temperature=0.7)
         self.cached = cached
+        self.tool_ack = tool_ack
         self.clock = clock
         self._active: SpeechOut | None = None
         self._outs: list[SpeechOut] = []
@@ -203,6 +206,8 @@ class Orchestrator:
                 if first_token is None and (chunk.text_delta or chunk.tool_calls):
                     first_token = now_ms()
                     self.telemetry.record("llm_first_token", t0, first_token, retry=is_retry)
+                if chunk.tool_call_started and self._ack_tool_call(a, is_retry, res):
+                    continue
                 if chunk.tool_calls:
                     a.calls = chunk.tool_calls
                 if not chunk.text_delta:
@@ -242,6 +247,20 @@ class Orchestrator:
         self._release(final, res)
         await final.synthesized()
         return a
+
+    def _ack_tool_call(self, a: _Attempt, is_retry: bool, res: TurnResult) -> bool:
+        """A reply that opens with a tool call: say the cached acknowledgment now (D29), so the
+        user hears JARVIS while the call is written and run. Only on a silent first attempt."""
+        out = a.out
+        if self.tool_ack is None or is_retry or out is None or a.text.strip() or out.released:
+            return False
+        if self.cached is None or self.cached(self.tool_ack) is None:
+            return False
+        out.say(self.tool_ack)
+        self._release(out, res)
+        a.text = self.tool_ack
+        self.telemetry.event("tool_ack")
+        return True
 
     def _redo_without_opening(
         self, a: _Attempt, opening: str, pieces: list[str], res: TurnResult, is_retry: bool
