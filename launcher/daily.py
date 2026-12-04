@@ -41,6 +41,7 @@ NONE = "-"  # an empty table cell
 class Day:
     day: date
     turns: list[dict[str, Any]] = field(default_factory=lambda: [])
+    flags: list[dict[str, Any]] = field(default_factory=lambda: [])  # "flag that" (D64)
     gates: list[float] = field(default_factory=lambda: [])
     turn_errors: list[str] = field(default_factory=lambda: [])
     launcher: list[str] = field(default_factory=lambda: [])
@@ -74,8 +75,9 @@ def load(data_dir: Path, day: date) -> Day:
     Their gate, error and consult spans are matched by request ID in the voice log."""
     stamp = f"{day:%Y%m%d}"
     d = Day(day)
-    d.turns = [r for r in _jsonl(data_dir / "conversations" / f"conversation-{stamp}.jsonl")
-               if r.get("kind") == "turn"]  # fmt: skip
+    talk = _jsonl(data_dir / "conversations" / f"conversation-{stamp}.jsonl")
+    d.turns = [r for r in talk if r.get("kind") == "turn"]
+    d.flags = [r for r in talk if r.get("kind") == "flag"]
     ids = {str(t.get("request_id")) for t in d.turns}
     for r in _jsonl(data_dir / "logs" / f"voice-{stamp}.jsonl"):
         if r.get("request_id") not in ids:
@@ -130,11 +132,19 @@ def summary_line(d: Day, claims: list[Claim]) -> str:
            if d.gates else "no timed turns")  # fmt: skip
     errors = len(d.turn_errors) + len(d.launcher_errors)
     return (f"{d.day:%a %d %b}: {len(d.turns)} turns · {lat} · {len(d.restarts)} restarts · "
-            f"{errors} errors · {len(claims)} possible false claims")  # fmt: skip
+            f"{errors} errors · {len(d.flags)} flagged by you · "
+            f"{len(claims)} possible false claims")  # fmt: skip
 
 
 def render(d: Day, claims: list[Claim]) -> str:
     lines = [f"# JARVIS daily use, {d.day:%A %d %B %Y}", "", f"**{summary_line(d, claims)}**", ""]
+    if d.flags:  # first: the owner's own verdicts
+        lines += ["## Flagged by you", "", "| Time | You said | JARVIS | Your reason |",
+                  "| --- | --- | --- | --- |"]  # fmt: skip
+        lines += [f"| {str(f.get('at', ''))[11:16]} | {_cell(str(f.get('user', '')))} | "
+                  f"{_cell(str(f.get('reply', '')))} | {_cell(str(f.get('reason') or NONE))} |"
+                  for f in d.flags]  # fmt: skip
+        lines.append("")
     routes: dict[str, int] = {}
     for t in d.turns:
         k = str(t.get("category") or t.get("route") or "fast")
@@ -186,7 +196,22 @@ def write_report(data_dir: Path, day: date) -> tuple[Path, str]:
     out = data_dir / "reports" / f"daily-{day:%Y-%m-%d}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render(d, claims), encoding="utf-8")
+    add_candidates(data_dir, d.flags)
     return out, summary_line(d, claims)
+
+
+def add_candidates(data_dir: Path, flags: list[dict[str, Any]]) -> int:
+    """Append new flagged turns to <data_dir>/candidates/flagged.jsonl: the pool that eval
+    cases and training examples are drawn from (after the usual filter, D49; D64)."""
+    pool = data_dir / "candidates" / "flagged.jsonl"
+    seen = {str(r.get("request_id")) for r in _jsonl(pool)}
+    new = [f for f in flags if str(f.get("request_id")) not in seen]
+    if new:
+        pool.parent.mkdir(parents=True, exist_ok=True)
+        with pool.open("a", encoding="utf-8") as fh:
+            for f in new:
+                fh.write(json.dumps({**f, "status": "candidate"}, ensure_ascii=False) + "\n")
+    return len(new)
 
 
 def main(argv: list[str] | None = None) -> int:

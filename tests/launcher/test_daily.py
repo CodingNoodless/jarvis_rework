@@ -30,6 +30,9 @@ def test_report_counts_and_flags(tmp_path: Path) -> None:
         turn("Close the session.", "Very good, sir. I have closed the session."),
         turn("Turn off the lights.", "You're welcome, sir."),
         turn("Tell me a joke.", "A short one, sir: ..."),
+        {"kind": "flag", "v": 1, "at": "2026-12-04T09:16:00-08:00", "request_id": "f1",
+         "target": "r16", "reason": "wrong time zone", "user": "What time is it?",
+         "reply": "It is 09:15, sir."},
     ])  # fmt: skip
     ids = ["r16", "r18", "r20"]  # the first three turns' request IDs (by prompt length)
     write(tmp_path / "logs" / "voice-20261204.jsonl", [
@@ -49,8 +52,14 @@ def test_report_counts_and_flags(tmp_path: Path) -> None:
     )
     path, line = write_report(tmp_path, DAY)
     assert line == ("Fri 04 Dec: 4 turns · median 700 ms (p90 900) · 1 restarts · 0 errors · "
-                    "2 possible false claims")  # fmt: skip
+                    "1 flagged by you · 2 possible false claims")  # fmt: skip
     text = path.read_text(encoding="utf-8")
+    assert text.index("## Flagged by you") < text.index("| Turns |")  # flags go first
+    assert "wrong time zone" in text
+    pool = (tmp_path / "candidates" / "flagged.jsonl").read_text(encoding="utf-8")
+    assert pool.count("wrong time zone") == 1
+    write_report(tmp_path, DAY)  # re-running doesn't duplicate candidates
+    assert (tmp_path / "candidates" / "flagged.jsonl").read_text(encoding="utf-8") == pool
     assert "I have closed the session." in text
     assert "Turn off the lights." in text
     assert "Tell me a joke." not in text
