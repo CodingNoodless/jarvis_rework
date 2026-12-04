@@ -818,7 +818,9 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O53 Send multi-turn guidance and troubleshooting to the consultant? (proposal, not built)
 
-- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (proposal)
+- **2026-12-04:** the owner asked for the measurement first, on the 10 multi-turn scripts (eval suite v0), then decides.
+
+- **Opened:** 2026-12-03 · **Owner:** agent (measure), then Rohit · **Status:** open (measure first)
 - **Why:** the fast model is weakest at holding a long how-to or troubleshooting thread: one step at a time, remembering what you already tried, coming back after a detour (persona v0.5 "one step" not followed, O46). Phase 3's effort levels are the plan's answer, but they don't exist yet.
 - **Proposal: a sticky route.**
   - **When it starts:** a turn that starts guidance or troubleshooting. Examples: "how do I set up …", "walk me through …", "X isn't working", "I'm getting an error …". Single questions ("how do I boil an egg") are not included.
@@ -839,7 +841,9 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O54 Away from home: an early iPhone web client (proposal, not built)
 
-- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (proposal; a timing change for the existing thin-client item, logged in DECISIONS only if approved)
+- **Closed 2026-12-04 → D63.** Approved as a timing change: build it right after the Phase 1 gate passes.
+
+- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** approved (D63)
 - **What:** after the Phase 1 gate, a page served by the gateway that you open in iPhone Safari over Tailscale HTTPS, with the glasses connected to the phone as a Bluetooth headset.
   - **Tap to talk:** hold the button, or tap once and let end-of-speech stop it. There is no wake word on the phone.
   - **How audio flows:** it streams to the Core through the gateway, and the reply streams back.
@@ -866,6 +870,30 @@ Every pending proposal, question or owner task, from the moment it comes up.
   - Token auth: 0.5 day.
   - A live mobile-data latency run with you: 1 day.
 - **Needed from you:** approve (then a D-entry moves the thin client earlier, after the Phase 1 gate) or leave it for Phase 4.
+
+## O55 Starter tools: APIs, keys and costs (before you sign up for anything)
+
+- **Opened:** 2026-12-04 · **Owner:** Rohit (keys, home location), agent (build) · **Status:** open (keyless tools being built; one key and one setting needed from you)
+- **The five tools** (PLAN: Phase 1 "five starter tools"; `get_time` and `calculate` already exist):
+
+  | Tool | How | Key / sign-up | Cost |
+  | --- | --- | --- | --- |
+  | **Weather** (now, today, tomorrow, the next days; any city) | [Open-Meteo](https://open-meteo.com/en/terms) forecast + geocoding APIs | **None** (keyless) | Free for non-commercial use: under 10,000 calls a day, CC BY 4.0 attribution |
+  | **Web search** | [Tavily](https://docs.tavily.com/documentation/api-credits) search API; results go to the fast model tagged as untrusted web content (protection 2) | **Free Tavily key** (e-mail sign-up, no card) | 1,000 searches a month free; then $0.008 each, or $30/month for 4,000 |
+  | **Open app** | Start-menu shortcuts and installed apps on this PC, matched by name, launched by the dispatcher | None | Free |
+  | **Timers, alarms, reminders** | Local scheduler on the Core (survives restarts, stored under `JARVIS_DATA_DIR`); JARVIS speaks when one is due | None | Free |
+  | **Media control** | Windows media keys and volume (play/pause, next, previous, volume, mute) for whatever is playing | None | Free |
+
+- **Not recommended:**
+  - **[Brave Search](https://brave.com/search/api/):** no longer has a free plan. It gives $5 of credit a month instead (about 1,000 searches at $5 per 1,000), and reportedly needs a card on file.
+  - **DuckDuckGo scraping:** it has no official API, and scraping breaks without warning.
+  - **A self-hosted SearXNG:** it needs Docker (D24 says no Docker).
+- **A web-search fallback with no new sign-up:** Claude's web search tool on the existing consultant key, at $10 per 1,000 searches plus tokens (roughly $0.02–0.04 a search at low effort). The search itself and the answer then come from the cloud. Kept as an option, not the default.
+- **Optional, later:** **Spotify** (free developer app, a client ID; playing a specific song or playlist by voice needs Spotify Premium). Media keys cover play, pause and skip without it.
+- **Needed from you:**
+  1. **Sign up for a Tavily key** (free, no card) and put it in `.env` as `JARVIS_TAVILY_API_KEY`. Or say "use Claude web search instead".
+  2. **Your home location for weather:** the town or city, for "what's the weather" with no place named. It is sent to Open-Meteo only as coordinates, and stored only in `.env`.
+  3. **Spotify:** now, later, or never.
 
 ## O47 Route factual questions to the consultant?
 
