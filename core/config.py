@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     vad_threshold: float = Field(default=0.5, gt=0, lt=1)
     vad_end_silence_ms: int = Field(default=150, ge=32)  # the budget's end-of-speech stage
     wake_model: Path = Path("models/wakeword/oww-v0.5.1/hey_jarvis_v0.1.onnx")  # D55: v0
-    wake_threshold: float = Field(default=0.5, gt=0, lt=1)
+    wake_threshold: float = Field(default=0.3, gt=0, lt=1)  # O44 recording: 21 of 23 vs 20 at 0.5
     followup_s: float = Field(default=8.0, ge=0)
 
     consultant_api_key: SecretStr | None = None
