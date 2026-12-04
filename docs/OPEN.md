@@ -841,6 +841,8 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O54 Away from home: an early iPhone web client (proposal, not built)
 
+- **2026-12-04:** moved from "after the Phase 1 gate" to now and built (D66, [report](benchmarks/2026-12-04-phone-web.md)). Your first-use steps are [O56](#o56-iphone-web-client-first-use-steps).
+
 - **Closed 2026-12-04 → D63.** Approved as a timing change: build it right after the Phase 1 gate passes.
 
 - **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** approved (D63)
@@ -873,7 +875,11 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O55 Starter tools: APIs, keys and costs (before you sign up for anything)
 
-- **Opened:** 2026-12-04 · **Owner:** Rohit (keys, home location), agent (build) · **Status:** open (keyless tools being built; one key and one setting needed from you)
+- **2026-12-04:** the owner chose Tavily (key in `.env`; stay within the free 1,000 a month, warn at 800, never go past it without asking), home Fremont, CA, Spotify later, and media keys only.
+  - **Live (D65):** `get_weather`, `open_app` (tier 1), `media_control` (tier 1) and `set_timer` with unprompted announcements.
+  - **Next:** web search (with the cap), then alarms and reminders, which need new specs plus a tools-eval and refusal re-check.
+
+- **Opened:** 2026-12-04 · **Owner:** agent (build) · **Status:** in progress (D65)
 - **The five tools** (PLAN: Phase 1 "five starter tools"; `get_time` and `calculate` already exist):
 
   | Tool | How | Key / sign-up | Cost |
@@ -894,6 +900,17 @@ Every pending proposal, question or owner task, from the moment it comes up.
   1. **Sign up for a Tavily key** (free, no card) and put it in `.env` as `JARVIS_TAVILY_API_KEY`. Or say "use Claude web search instead".
   2. **Your home location for weather:** the town or city, for "what's the weather" with no place named. It is sent to Open-Meteo only as coordinates, and stored only in `.env`.
   3. **Spotify:** now, later, or never.
+
+## O56 iPhone web client: first-use steps
+
+- **Opened:** 2026-12-04 · **Owner:** Rohit · **Status:** open (about 5 minutes, once)
+1. **On the PC, sign in to Tailscale** (the Tailscale app in the tray, or `tailscale up`). On 2026-12-04 it could not reach the coordination server and asked for a login.
+2. **In the Tailscale admin console** → DNS: make sure MagicDNS and HTTPS Certificates are on.
+3. **In the repo:** `uv run python -m gateway setup-serve`. It prints the URL to open (`https://<pc>.<tailnet>.ts.net/`) and refuses if Funnel is on.
+4. **On the iPhone:** Tailscale app on, then open that URL in Safari. Tap **Show code on PC**, type the 6-digit code from the PC's notification, then tap **Pair**.
+5. **Home screen:** Safari's Share button → **Add to Home Screen** → JARVIS.
+6. **First hold** asks for the microphone; allow it, then hold again to talk.
+- **Then:** I'll run `uv run python -m scripts.bench.phone_bench --via-tailscale` and add the number to the [report](benchmarks/2026-12-04-phone-web.md).
 
 ## O47 Route factual questions to the consultant?
 

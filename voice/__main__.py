@@ -165,7 +165,11 @@ async def build(
         on_state=on_state, on_text=on_text, pending=scheduler.pop_due, announce=orch.announce,
     )  # fmt: skip
 
+    gateway = await start_gateway(s, args, stt, orch, tel)
+
     async def close() -> None:
+        if gateway is not None:
+            await gateway.stop()
         if local_mic is not None:
             local_mic.close()
         if local_spk is not None:
@@ -182,6 +186,31 @@ async def build(
     return loop, close
 
 
+async def start_gateway(
+    s: Settings, args: argparse.Namespace, stt: Any, orch: Orchestrator, tel: Telemetry
+) -> Any:
+    """The phone web client's gateway (D66), in this process so the phone shares the one
+    Orchestrator. On only for the real loop (not benchmarks); a busy port never stops voice."""
+    if not (getattr(args, "gateway", False) and s.gateway_enabled):
+        return None
+    from gateway.app import create_app
+    from gateway.pairing import Pairing
+    from gateway.server import CoreBrain, GatewayServer
+
+    pairing = Pairing(s.data_dir / "gateway" / "devices.json",
+                      announce=lambda line: print(line, flush=True))  # fmt: skip
+    app = create_app(CoreBrain(stt, orch, s.phone_max_tier), pairing, tel, s.phone_max_tier)
+    gw = GatewayServer(app, "127.0.0.1", s.gateway_port)
+    try:
+        await gw.start()
+    except BaseException as e:  # uvicorn exits via SystemExit on a bind error
+        print(f"phone gateway off: {type(e).__name__}: {e}", flush=True)
+        return None
+    print(f"phone gateway: http://127.0.0.1:{s.gateway_port} (tailnet: python -m gateway "
+          "setup-serve)", flush=True)  # fmt: skip
+    return gw
+
+
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--list-devices", action="store_true")
@@ -192,6 +221,7 @@ def parser() -> argparse.ArgumentParser:
         help="any: speech interrupts (headset, glasses); wake: only the wake word; off: nothing "
         "interrupts (speakers without echo cancellation)",
     )  # fmt: skip
+    ap.add_argument("--no-gateway", action="store_true", help="no phone web client (D66)")
     ap.add_argument(
         "--exit-on-stdin-eof", action="store_true",
         help="stop cleanly when stdin closes (how the launcher stops it)",
@@ -208,6 +238,7 @@ async def amain(args: argparse.Namespace) -> int:
     def text(who: str, t: str) -> None:
         print(f"{who:>6}: {t}", flush=True)
 
+    args.gateway = not args.no_gateway
     loop, close = await build(s, args, on_state=state, on_text=text, transcripts=s.log_transcripts)
     print('Say "hey jarvis". Ctrl+C to stop.', flush=True)
     state(loop.state)  # the launcher's "ready" signal

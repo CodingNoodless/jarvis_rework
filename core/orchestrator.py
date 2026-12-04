@@ -66,7 +66,7 @@ def say_line(content: str) -> str | None:
     """A tool result's ready-to-speak line (`say`), if it has one (D65)."""
     with contextlib.suppress(ValueError, TypeError, AttributeError):
         data = json.loads(content)
-        say = data.get("result", {}).get("say") if data.get("ok") else None
+        say = data.get("result", {}).get("say") if data.get("ok") else data.get("say")
         return say if isinstance(say, str) and say.strip() else None
     return None
 
@@ -88,6 +88,8 @@ class TurnResult:
     consulted: str | None = None  # the consultant's model, when it answered
     consult_fallback: str | None = None  # why the local model answered a consultant question
     category: str | None = None  # the route's category (dose, fact, ...)
+    device: str = "desk"  # where the turn came from and its reply goes (D66: desk | phone)
+    display: list[str] = field(default_factory=lambda: [])  # full reply text for a screen (D51)
 
 
 @dataclass
@@ -140,13 +142,39 @@ class Orchestrator:
         self._bg: set[asyncio.Task[None]] = set()
         self._warm: asyncio.Task[None] | None = None
         self._last_turn: TurnResult | None = None  # what "flag that" marks (D64)
+        self._lock = asyncio.Lock()  # one turn at a time across devices (D66)
+        self._max_tier: int | None = None  # the current turn's device trust (D66)
 
     @property
     def tools(self) -> Sequence[ToolSpec]:
         return self.dispatcher.specs()
 
-    async def run_turn(self, transcript: str, *, speech_end_ms: float | None = None) -> TurnResult:
-        res = TurnResult(new_request_id(), transcript)
+    async def run_turn(
+        self,
+        transcript: str,
+        *,
+        speech_end_ms: float | None = None,
+        sink: AudioSink | None = None,
+        device: str = "desk",
+        max_tier: int | None = None,
+    ) -> TurnResult:
+        """One turn. `sink` sends this turn's speech to another device (the phone, D66), so the
+        reply goes only where the user spoke; `max_tier` caps the tools that device may use."""
+        async with self._lock:
+            desk_sink = self.sink
+            if sink is not None:
+                self.sink = sink
+            self._max_tier = max_tier
+            try:
+                return await self._run_turn(transcript, speech_end_ms, device)
+            finally:
+                self.sink = desk_sink
+                self._max_tier = None
+
+    async def _run_turn(
+        self, transcript: str, speech_end_ms: float | None, device: str
+    ) -> TurnResult:
+        res = TurnResult(new_request_id(), transcript, device=device)
         self._outs = []
         if self._warm is not None and not self._warm.done():
             self._warm.cancel()  # live voice wins over the re-warm
@@ -175,6 +203,7 @@ class Orchestrator:
                 if first.calls:
                     await self._tool_round(first, transcript, res, spoken)
                 else:
+                    res.display.append(first.text)
                     self.conversation.add_assistant(" ".join(spoken))
             res.last_audio_ms = await self.sink.drain()
         except asyncio.CancelledError:
@@ -204,6 +233,10 @@ class Orchestrator:
     async def announce(self, text: str) -> None:
         """Speak an unprompted line (a timer, alarm or reminder, D65). The voice loop calls it in
         a gap and cancels it on barge-in. Logged to the transcript; not added to the history."""
+        async with self._lock:
+            await self._announce(text)
+
+    async def _announce(self, text: str) -> None:
         if self._warm is not None and not self._warm.done():
             self._warm.cancel()
         self.sink.begin()
@@ -237,6 +270,7 @@ class Orchestrator:
             with contextlib.suppress(Exception):
                 self.transcript_sink({
                     "kind": "flag", "v": 1, "at": self.clock().isoformat(timespec="seconds"),
+                    "device": res.device,
                     "request_id": res.request_id, "target": target.request_id,
                     "reason": flag.reason, "user": target.transcript, "reply": target.reply,
                     "route": target.route, "category": target.category,
@@ -256,6 +290,7 @@ class Orchestrator:
             raise
         finally:
             res.reply = line
+            res.display.append(line)
             self._finish_spans(res, speech_end_ms)
         return res
 
@@ -276,6 +311,7 @@ class Orchestrator:
                 "tool_calls": [{"name": c.name, "arguments": c.arguments} for c in res.tool_calls],
                 "retried": res.retried, "dropped": [list(d) for d in res.dropped],
                 "cancelled": res.cancelled, "error": res.error, "gate_ms": gate,
+                "device": res.device,
             })  # fmt: skip
 
     async def _rewarm(self) -> None:
@@ -544,6 +580,7 @@ class Orchestrator:
             res.consult_fallback = "declined" if declined else "empty answer"
             return False
         res.consulted = r.model
+        res.display.append(r.content.text)
         return True
 
     # --- tools --------------------------------------------------------------------------------
@@ -556,7 +593,9 @@ class Orchestrator:
         says: list[str | None] = []
         for call in first.calls:
             t0 = now_ms()
-            result = await self.dispatcher.execute(call, request_id=res.request_id)
+            result = await self.dispatcher.execute(
+                call, request_id=res.request_id, max_tier=self._max_tier
+            )
             self.telemetry.record(f"tool:{call.name}", t0, now_ms(), ok=result.ok)
             self.conversation.add_tool_result(result)
             says.append(say_line(result.content))
@@ -568,6 +607,7 @@ class Orchestrator:
             out.release()
             await out.synthesized()
             self.telemetry.event("tool_say", tools=",".join(c.name for c in first.calls))
+            res.display.extend(str(x) for x in says)
             spoken += out.spoken
             self.conversation.add_assistant(" ".join(out.spoken))
             return
@@ -577,6 +617,7 @@ class Orchestrator:
         if second.calls:  # one tool round per turn
             self.telemetry.event("tool_round_limit", proposed=len(second.calls))
         said = second.out.spoken if second.out else []
+        res.display.append(second.text)
         spoken += said
         self.conversation.add_assistant(" ".join(said))
 

@@ -446,3 +446,51 @@ async def test_announce_speaks_and_logs_without_touching_history(tmp_path: Path)
     assert o.conversation.history == history
     assert records[-1]["kind"] == "announce"
     assert records[-1]["text"] == "Your pasta timer is done, sir."
+
+
+async def test_a_phone_turn_speaks_only_to_the_phone_and_is_tagged(tmp_path: Path) -> None:
+    records: list[dict[str, object]] = []
+    llm = ScriptedLLM(("Good evening, sir.", ()))
+    o, desk, _, _ = build(llm, tmp_path)
+    o.transcript_sink = records.append
+    phone = FakeSink()
+    res = await o.run_turn("Good evening.", sink=phone, device="phone", max_tier=1)
+    assert phone.text() == "Good evening, sir."
+    assert desk.text() == ""
+    assert o.sink is desk  # restored for the desk's next turn
+    assert records[-1]["device"] == "phone"
+    assert res.display == ["Good evening, sir."]
+
+
+async def test_the_phone_cannot_use_a_tool_above_its_tier(tmp_path: Path) -> None:
+    from policy.dispatcher import DESK_ONLY, Tool
+    from tools.time_tool import SPEC
+
+    ran: list[int] = []
+
+    async def unlock(_: object) -> str:
+        ran.append(1)
+        return "unlocked"
+
+    spec = SPEC.model_copy(update={"name": "unlock_door"})
+    call = ToolCallProposal(id="c1", name="unlock_door", arguments={})
+    llm = ScriptedLLM(("", (call,)), ("Unlocked, sir.", ()))
+    o, _, _, _ = build(llm, tmp_path)
+    assert isinstance(o.dispatcher, Dispatcher)
+    o.dispatcher.register(Tool(spec, unlock, tier=2))
+    phone = FakeSink()
+    await o.run_turn("Unlock the door.", sink=phone, device="phone", max_tier=1)
+    assert ran == []
+    assert DESK_ONLY in phone.text()
+    assert "Unlocked" not in phone.text()
+
+
+async def test_turns_from_two_devices_never_overlap(tmp_path: Path) -> None:
+    llm = ScriptedLLM(("One.", ()), ("Two.", ()))
+    o, desk, _, _ = build(llm, tmp_path)
+    phone = FakeSink()
+    a = asyncio.create_task(o.run_turn("first"))
+    b = asyncio.create_task(o.run_turn("second", sink=phone, device="phone"))
+    await asyncio.gather(a, b)
+    assert desk.text() == "One."
+    assert phone.text() == "Two."

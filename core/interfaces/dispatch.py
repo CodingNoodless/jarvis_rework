@@ -18,4 +18,8 @@ class ToolDispatcher(Protocol):
         """The registered tools, offered to the model."""
         ...
 
-    async def execute(self, call: ToolCallProposal, *, request_id: str) -> ToolResult: ...
+    async def execute(
+        self, call: ToolCallProposal, *, request_id: str, max_tier: int | None = None
+    ) -> ToolResult:
+        """Run one call. A tool above `max_tier` (the device's trust, D66) is not run."""
+        ...

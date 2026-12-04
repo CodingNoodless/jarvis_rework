@@ -65,6 +65,11 @@ class Settings(BaseSettings):
     tavily_api_key: SecretStr | None = None
     web_search_monthly_cap: int = Field(default=1000, ge=0)  # Tavily's free tier; never past it
     web_search_warn_at: int = Field(default=800, ge=0)
+    # the phone web client (D66): gateway inside the voice process, 127.0.0.1 only; reached
+    # through `tailscale serve` (never Funnel). The phone may use tools up to this tier.
+    gateway_enabled: bool = True
+    gateway_port: int = 8765
+    phone_max_tier: int = 1
     daily_summary_at: str = "21:00"
 
     consultant_api_key: SecretStr | None = None

@@ -56,7 +56,9 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
   - Design note: the dispatcher rejects any call naming a tool that isn't registered and executes nothing for it (D33).
   - Built on `feat/voice-loop` (`664f032`): an append-only audit log at `%JARVIS_DATA_DIR%\audit\actions.jsonl`, and arguments checked against the schema's required keys. Ticked at merge.
 - [ ] Starter tools: time, weather, web search, open app, timers/alarms/reminders, media control.
+  - Live since D65: `get_weather`, `open_app`, `media_control`, `set_timer` (unprompted announcements). Still to come: web search (Tavily, capped at the free tier), alarms and reminders ([report](benchmarks/2026-12-04-phone-web.md)).
   - `get_time` and `calculate` (D58; everyday basics: unit conversions, quick math) are live through the dispatcher. Tools eval with `calculate`: 91% right args (n = 34; the 3 misses are correct mental sums), no-call 100% ([calc + consult](benchmarks/2026-12-03-calc-consult.md)).
+- [ ] Phone (not a Phase 1 checklist item; D66 moved it in): iPhone Safari web client built ([report](benchmarks/2026-12-04-phone-web.md)), first use waits on [O56](OPEN.md#o56-iphone-web-client-first-use-steps).
 - [ ] Minimal desktop HUD (Tauri): live transcript, status, listening indicator.
   - Includes D51 (owner, 2026-12-01; PLAN "output fits the device"): when a reply contains commands, code or multi-step instructions, JARVIS speaks a short version and pushes the full text to the HUD unasked.
 - [x] Ray-Ban Meta glasses work as a Bluetooth headset for the voice loop (Lens v0). Evidence: D59, the O44 run: 20 of 20 prompts answered, glasses-mic WER 7.0% ([report](benchmarks/2026-12-03-voice-live-glasses.md)).
