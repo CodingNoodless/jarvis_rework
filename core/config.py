@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     # Names stripped from every brief, comma-separated (the owner's and family's names).
     consultant_strip_names: str = ""
     consult_doses: bool = True  # route dose and safety-limit questions to the consultant (D58)
+    consult_facts: bool = True  # D60: single-answer facts to the consultant
     consult_turn_cap_usd: float = Field(default=0.25, gt=0)  # per voice consult
 
     @field_validator("data_dir", mode="after")
