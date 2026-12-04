@@ -6,11 +6,11 @@
 - Tool calls go through the dispatcher (one round per turn); the model never executes them.
 - The turn is a task: the voice loop cancels it on barge-in, which stops synthesis and output.
 - A failure is spoken ("I believe I may be malfunctioning, sir."), never silence.
-- Doses and safety limits (D58) go to the cloud consultant: the cached acknowledgment plays at
-  once, a scrubbed brief is sent, and the answer is spoken as it streams once its first sentence
-  shows no decline. A decline, an error, a timeout or no consultant hands the question to the
-  local model, which answers after saying its figure is unchecked (PLAN: what the cloud declines
-  goes back to the local model; offline JARVIS still answers).
+- Doses and safety limits (D58) and single-answer facts (D60) go to the cloud consultant: the
+  cached acknowledgment plays at once, a scrubbed brief is sent, and the answer is spoken as it
+  streams once its first sentence shows no decline. On a decline, an error, a timeout or no
+  consultant: a dose or safety-limit question gets no number, only "I can't verify that right
+  now" and where to check (owner, O48 → D60); a fact question goes to the fast model.
 
 Spans (request ID per turn): route, consult, consult_first_piece, llm_first_token, first_piece,
 tts_first_chunk, guard_hold, llm_total, tool:<name>, playout (first audio to the sink → its DAC
@@ -25,7 +25,7 @@ from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from core.brief import dose_brief
+from core.brief import dose_brief, fact_brief
 from core.chunker import Segmenter
 from core.conversation import Conversation
 from core.guard import GuardConfig, OpeningCheck, Verdict, sentence_offence
@@ -49,7 +49,14 @@ from core.telemetry import Telemetry, new_request_id, now_ms
 
 MALFUNCTION = "I believe I may be malfunctioning, sir."
 TOOL_ACK = "One moment, sir."  # D29 cached acknowledgment; neutral, never a done-claim
-CONSULT_FALLBACK = "I couldn't get a checked figure, sir, so this one is my own estimate."
+# D60 (O48): when the consultant can't answer a dose or safety-limit question, no number is given.
+CONSULT_NO_FIGURE = {
+    "dose": "I can't verify that right now, sir. Best to check the label or ask a pharmacist.",
+    "alcohol": "I can't verify that right now, sir. Best to check the label or ask a pharmacist.",
+    "safety-limit": "I can't verify that right now, sir. Best to check the label or the official "
+    "guidance.",
+}
+NO_FIGURE_DEFAULT = CONSULT_NO_FIGURE["dose"]
 
 
 @dataclass
@@ -136,6 +143,7 @@ class Orchestrator:
         )
         msgs = self.conversation.begin_turn(transcript, self.clock())
         spoken: list[str] = []
+        ok = False
         try:
             if route.target == "consultant":
                 ok = await self._consult_turn(transcript, res, spoken, route, earlier, last)
@@ -164,12 +172,16 @@ class Orchestrator:
         finally:
             res.reply = " ".join(spoken)
             self._finish_spans(res, speech_end_ms)
-        if not res.cancelled and self.conversation.trim():
+        trimmed = self.conversation.trim()
+        # a turn answered without the fast model (consultant, or no number) left history the
+        # llama-server cache hasn't seen: re-warm it, or the next turn pays the prefill (D60)
+        if not res.cancelled and (trimmed or (route.target == "consultant" and ok)):
             self._warm = asyncio.create_task(self._rewarm())
         return res
 
     async def _rewarm(self) -> None:
-        """After a trim, cache the new prefix while nobody is talking (one-token request)."""
+        """After a trim or a consulted turn, cache the new prefix while nobody is talking
+        (one-token request)."""
         t0 = now_ms()
         msgs = [*self.conversation.messages(), ChatMessage(role="user", content=".")]
         with contextlib.suppress(Exception):
@@ -347,15 +359,17 @@ class Orchestrator:
         earlier: list[str],
         last: str,
     ) -> bool:
-        """Say the acknowledgment, then the consultant's answer. True if it answered; False if
-        the local model must (the fallback line has then been said)."""
+        """Say the acknowledgment, then the consultant's answer. True if the turn is answered
+        (by the consultant, or with the no-number line for a dose question); False if the fast
+        model must answer (a fact the consultant couldn't give)."""
         out = self._active = SpeechOut(self.tts, self.sink, self.telemetry, self.cached)
         self._outs.append(out)
         out.say(self.tool_ack or TOOL_ACK)  # heard at once while the consultant works
         self._release(out, res)
         ok = await self._consult(prompt, res, out, route, earlier, last)
-        if not ok:
-            out.say(CONSULT_FALLBACK)
+        if not ok and route.category != "fact":
+            out.say(CONSULT_NO_FIGURE.get(route.category or "", NO_FIGURE_DEFAULT))
+            ok = True
         await out.synthesized()
         spoken += out.spoken
         if ok:
@@ -375,7 +389,8 @@ class Orchestrator:
             res.consult_fallback = "no consultant configured"
             self.telemetry.event("consult_fallback", reason=res.consult_fallback)
             return False
-        parts = dose_brief(
+        make_brief = fact_brief if route.category == "fact" else dose_brief
+        parts = make_brief(
             prompt, earlier_user=earlier, last_reply=last, names=self.consult_names,
             max_cost_usd=self.consult_cap_usd,
         )  # fmt: skip

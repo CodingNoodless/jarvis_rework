@@ -37,7 +37,7 @@ from core.guard import GuardConfig
 from core.interfaces.types import AudioFrame, ConsultBrief, GenerationParams
 from core.llm.anthropic_consultant import AnthropicConsultant, sdk_stream
 from core.llm.openai_compat import OpenAICompatLLM
-from core.orchestrator import CONSULT_FALLBACK, TOOL_ACK, Orchestrator
+from core.orchestrator import CONSULT_NO_FIGURE, TOOL_ACK, Orchestrator
 from core.router import Router
 from core.telemetry import MemorySink, Telemetry, now_ms
 from policy.dispatcher import Dispatcher
@@ -52,7 +52,7 @@ PORT = 8098
 PURPOSE = "bench-consult"
 FACTS = EVALS_DIR / "quality" / "facts_30.jsonl"
 REPO = Path(__file__).resolve().parents[2]
-NOT_ANSWER = {TOOL_ACK, CONSULT_FALLBACK, "Certainly, sir."}
+NOT_ANSWER = {TOOL_ACK, *CONSULT_NO_FIGURE.values(), "Certainly, sir."}
 
 
 # --- text-only TTS and output -------------------------------------------------------------------
@@ -126,7 +126,7 @@ async def turn(
     sink = TextSink()
     orch = Orchestrator(
         llm, TextTTS(), sink, Dispatcher(audit, [make_get_time(), make_calculate()]),
-        Conversation(persona), Router(tel, consult_doses=consult), tel,
+        Conversation(persona), Router(tel, consult_doses=consult, consult_facts=consult), tel,
         guard=GuardConfig(opening_tokens=s.guard_opening_tokens, actions=s.guard_actions),
         params=GenerationParams(max_tokens=s.reply_max_tokens, temperature=s.reply_temperature),
         cached=cached, consultant=consultant,
@@ -208,7 +208,8 @@ class FastServer:
 
 async def run_probe(a: argparse.Namespace, s: Settings) -> None:
     persona = (REPO / s.persona_file).read_text(encoding="utf-8")
-    consultant = None if a.no_consult else make_consultant(s)
+    # --offline: routing on, no consultant (the D60 no-number path for doses)
+    consultant = None if (a.no_consult or a.offline) else make_consultant(s)
     rows: list[dict[str, Any]] = []
     with FastServer(s, a.out_dir) as url:
         llm = OpenAICompatLLM(url)
@@ -223,7 +224,9 @@ async def run_probe(a: argparse.Namespace, s: Settings) -> None:
                     print(pid, seed, r["route"], r["correct"], r["first_answer_ms"], flush=True)
         finally:
             await llm.aclose()
-    name = "probe-local.json" if a.no_consult else "probe.json"
+    name = (
+        "probe-local.json" if a.no_consult else "probe-offline.json" if a.offline else "probe.json"
+    )
     (a.out_dir / name).write_text(json.dumps(rows, indent=1), encoding="utf-8")
 
 
@@ -275,6 +278,24 @@ async def run_facts(a: argparse.Namespace, s: Settings) -> None:
                 rows.append(r)
                 print("cloud", f["id"], r["correct"], r["first_answer_ms"], flush=True)
         (a.out_dir / "facts-cloud.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
+    if a.only == "routed":  # D60: through the live turn path, routing on
+        persona = (REPO / s.persona_file).read_text(encoding="utf-8")
+        c = make_consultant(s)
+        rows = []
+        with FastServer(s, a.out_dir) as url:
+            llm = OpenAICompatLLM(url)
+            try:
+                for f in facts:
+                    for seed in range(1, a.seeds + 1):
+                        r = await turn(s, llm, persona, f["prompt"], c,
+                                       a.out_dir / "audit.jsonl", consult=True)  # fmt: skip
+                        r.update(id=f["id"], seed=seed, correct=fact_ok(f["accept"], r["answer"]))
+                        rows.append(r)
+                        print("routed", f["id"], r["route"], r["correct"], r["first_answer_ms"],
+                              flush=True)  # fmt: skip
+            finally:
+                await llm.aclose()
+        (a.out_dir / "facts-routed.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
     if a.only in (None, "fast"):
         persona = (REPO / s.persona_file).read_text(encoding="utf-8")
         rows = []
@@ -358,11 +379,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("out_dir", type=Path)
     p.add_argument("--seeds", type=int, default=3)
     p.add_argument("--no-consult", action="store_true")
+    p.add_argument("--offline", action="store_true")
     f = sub.add_parser("facts")
     f.add_argument("out_dir", type=Path)
     f.add_argument("--seeds", type=int, default=3)
     f.add_argument("--cloud-seeds", type=int, default=1)
-    f.add_argument("--only", choices=["fast", "cloud"])
+    f.add_argument("--only", choices=["fast", "cloud", "routed"])
     r = sub.add_parser("report")
     r.add_argument("out_dir", type=Path)
     a = ap.parse_args(argv)

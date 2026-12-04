@@ -64,3 +64,48 @@ def dose_or_limit(text: str) -> str | None:
         if pat.search(text):
             return name
     return None
+
+
+# --- single-answer facts (O47 → D60) -------------------------------------------------------
+# The fast model answered 96% of 30 fact questions right, but its misses were confident
+# ("Sydney" for Australia's capital, 3 of 3). The owner chose a narrow rule: encyclopedic
+# questions with one right answer go to the consultant. How-to, advice, explanations, maths and
+# anything personal stay on the fast model. Measured on evals/router/facts_route.jsonl.
+_FACT = re.compile(
+    r"\bcapital (city )?of\b"
+    r"|\b(what|which|who)(?:'s|'re| is| are| was| were)? (the )?(\w+ )?(largest|biggest"
+    r"|smallest|tallest|highest|longest|deepest|oldest|youngest|fastest|hottest|coldest|richest"
+    r"|most populous|first|last)\b"
+    r"|\b(in )?what year (did|was|were|is)\b|\bin which year\b"
+    r"|\bwhen (did|was|were) (the|a|an)\b"
+    r"|\bwho (wrote|painted|sculpted|composed|invented|discovered|founded|co-?founded|directed"
+    r"|designed|built|created|assassinated|killed|won)\b"
+    r"|\b(chemical symbol|atomic (number|mass|weight)|boiling point|melting point|population"
+    r"|official language|national (animal|anthem|flower|bird|language|sport)|currency|time ?zone)"
+    r" (of|for|in)\b"
+    r"|\bwhat (is|'s) the (official )?(language|currency) (of|in|spoken in)\b"
+    r"|\b(what('s| is) the )?currency of\b"
+    r"|\bhow (tall|high|deep|long|far|old|big|heavy|wide) (is|was|are|were) (the |mount |mt\.? "
+    r"|lake |river )?[a-z]"
+    r"|\bhow many (bones|chromosomes|teeth|planets|moons|countries|states|continents|oceans"
+    r"|elements|players|time zones|amendments|people live)\b"
+    r"|\b(default|standard) port (for|of)\b|\bspeed of (light|sound)\b"
+    r"|\bat what temperature does\b",
+    re.I,
+)
+# Personal, deictic, local or present-moment questions and how-tos stay local: "how far is the
+# nearest station", "who wrote this", "what's the largest file on my drive", "what time is it",
+# "the fastest way to defrost chicken", "the first step to change a tyre".
+_NOT_FACT = re.compile(
+    r"\b(i|i'm|i've|me|my|mine|we|our|us|you|your|this|that|these|those|it|here|today|tonight"
+    r"|now|currently|right now|nearest|closest)\b|\btime is it\b"
+    r"|\b(way|ways|step|steps|method|thing|things|option|options|tip|tips) (to|for|of)\b",
+    re.I,
+)
+
+
+def single_fact(text: str) -> bool:
+    """A single-answer encyclopedic question (capitals, superlatives, dates, who-made-what,
+    symbols, measures), not personal and not about the moment."""
+    t = re.sub(r"^\W*(hey\W+)?jarvis\W*", "", text, flags=re.I)
+    return bool(_FACT.search(t)) and not _NOT_FACT.search(t)

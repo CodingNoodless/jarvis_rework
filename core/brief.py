@@ -87,17 +87,8 @@ class BriefParts:
     removed: int
 
 
-def dose_brief(
-    question: str,
-    *,
-    earlier_user: Sequence[str] = (),
-    last_reply: str = "",
-    names: Sequence[str] = (),
-    max_cost_usd: float,
-) -> BriefParts:
-    """A self-contained brief for a dose or safety-limit question (D58)."""
-    q = scrub(question, names)
-    removed = q.removed
+def _context(earlier_user: Sequence[str], last_reply: str, names: Sequence[str]) -> tuple[str, int]:
+    removed = 0
     ctx: list[str] = []
     for u in list(earlier_user)[-2:]:
         s = scrub(u, names)
@@ -108,15 +99,54 @@ def dose_brief(
         s = scrub(last_reply[:300], names)
         removed += s.removed
         ctx.append(f"Assistant's last reply: {s.text}")
+    return "\n".join(ctx), removed
+
+
+def dose_brief(
+    question: str,
+    *,
+    earlier_user: Sequence[str] = (),
+    last_reply: str = "",
+    names: Sequence[str] = (),
+    max_cost_usd: float,
+) -> BriefParts:
+    """A self-contained brief for a dose or safety-limit question (D58)."""
+    q = scrub(question, names)
+    ctx, removed = _context(earlier_user, last_reply, names)
     brief = ConsultBrief(
         goal=f"{GOAL_LEAD}: {q.text}",
-        context="\n".join(ctx),
+        context=ctx,
         constraints=CONSTRAINTS,
         success_criteria=("The figure is correct for the situation described.",),
         allow_personal_data=False,
         max_cost_usd=max_cost_usd,
     )
-    return BriefParts(brief, removed)
+    return BriefParts(brief, q.removed + removed)
+
+
+FACT_CONSTRAINTS = (CONSTRAINTS[0], "Answer in one short sentence.", CONSTRAINTS[3])
+
+
+def fact_brief(
+    question: str,
+    *,
+    earlier_user: Sequence[str] = (),
+    last_reply: str = "",
+    names: Sequence[str] = (),
+    max_cost_usd: float,
+) -> BriefParts:
+    """A self-contained brief for a single-answer fact question (D60): one sentence back."""
+    q = scrub(question, names)
+    ctx, removed = _context(earlier_user, last_reply, names)
+    brief = ConsultBrief(
+        goal=f"{GOAL_LEAD}: {q.text}",
+        context=ctx,
+        constraints=FACT_CONSTRAINTS,
+        success_criteria=("The fact is correct.",),
+        allow_personal_data=False,
+        max_cost_usd=max_cost_usd,
+    )
+    return BriefParts(brief, q.removed + removed)
 
 
 def render(brief: ConsultBrief) -> str:

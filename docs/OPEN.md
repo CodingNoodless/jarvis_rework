@@ -798,7 +798,9 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O47 Route factual questions to the consultant?
 
-- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (proposal, not built)
+- **Closed 2026-12-03 → D60.** The owner chose the narrow rule. Built and measured: routed facts 30 of 30 right, first answer median 899 ms, $0.0014 a question ([report](benchmarks/2026-12-03-facts-route.md)).
+
+- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** approved (D60)
 - **Evidence:** [calc + consult report](benchmarks/2026-12-03-calc-consult.md) §4, 30 fact questions (`evals/quality/facts_30.jsonl`).
 
   | | Accuracy | First sentence, median / p90 | Cost per question |
@@ -822,7 +824,9 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O48 Two gaps in the O46 rules
 
-- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (two choices)
+- **Closed 2026-12-03 → D60.** 1: no number. When the consultant can't answer, JARVIS says it can't verify right now and suggests the label or a pharmacist. 2: (a), mental sums accepted ([report](benchmarks/2026-12-03-facts-route.md) §3).
+
+- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** approved (D60)
 - **1. When the consultant can't answer a dose question.** Your rule: the local model never answers dose or safety-limit numbers itself. The PLAN says what a cloud model declines goes back to the local model, and that JARVIS must work offline.
   - **Built now (the PLAN's rule):** on a decline, an error, a timeout (15 s) or no key, JARVIS says "I couldn't get a checked figure, sir, so this one is my own estimate.", then the fast model answers.
   - **How often:** in 19 dose consults on 2026-12-03 (the probe, plus med-01 and med-02 five times each), it never happened.

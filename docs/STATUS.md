@@ -45,7 +45,8 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
   - v0.4 (D47): no quoted example lines; a fault is mentioned only when one happened.
   - v0.5 (D57): brevity, one step at a time, show the calculation for numbers that matter. 589 words; refusals with the guard 0% / 0%; voice gate median 587 ms ([persona v0.5](benchmarks/2026-12-02-persona-v05.md)). Brevity is only partly followed and one-step not at all ([O46](OPEN.md#o46-the-fast-model-gets-numbers-and-facts-wrong)).
 - [ ] Router: fast model / main model / cloud consultant.
-  - v1 on `feat/calc-consult` (D58): dose, alcohol and safety-limit questions → cloud consultant (`claude-opus-5-5`); doses right 6 of 6 in the probe (0 of 6 before), first answer about 2 s after a cached acknowledgment ([calc + consult](benchmarks/2026-12-03-calc-consult.md)). Facts routing proposed in [O47](OPEN.md#o47-route-factual-questions-to-the-consultant).
+  - Single-answer facts → cloud consultant too (D60): 30 of 30 right through the turn path, first answer median 899 ms after the cached acknowledgment, $0.0014 each ([facts route](benchmarks/2026-12-03-facts-route.md)). A dose question the consultant can't answer gets no number.
+  - v1 on `feat/calc-consult` (D58): dose, alcohol and safety-limit questions → cloud consultant (`claude-opus-5-5`); doses right 6 of 6 in the probe (0 of 6 before), first answer about 2 s after a cached acknowledgment ([calc + consult](benchmarks/2026-12-03-calc-consult.md)). Facts routing: O47 → D60, above.
   - Plan (D35, on 32 GB):
     - Conversation and tool calls → fast model, the huihui Qwen3-4B-Instruct-2507 build (D37, replacing D25's qwen3-4b).
     - Background and deliberate work → the 30B (D56: the huihui 2507 build, replacing D27), loaded on demand. It never goes on the live voice path.

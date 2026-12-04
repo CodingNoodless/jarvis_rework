@@ -120,13 +120,15 @@ async def build(
     source: AudioSource = local_mic if local_mic is not None else mic  # type: ignore[assignment]
     persona = (REPO_ROOT / s.persona_file).read_text(encoding="utf-8")
     llm = OpenAICompatLLM(s.llm_fast_url)
-    consultant = make_consultant(s) if s.consult_doses else None
-    print("consultant:", consultant.model if consultant else "off (doses answered locally, "
-          "flagged unchecked)", flush=True)  # fmt: skip
+    consultant = make_consultant(s) if (s.consult_doses or s.consult_facts) else None
+    print("consultant:", consultant.model if consultant else "off (dose questions get no "
+          "number; facts answered locally)", flush=True)  # fmt: skip
     tools = [make_get_time(), make_calculate()]
     orch = Orchestrator(
         llm, tts, spk, Dispatcher(s.data_dir / "audit" / "actions.jsonl", tools),
-        Conversation(persona), Router(tel, consult_doses=s.consult_doses), tel,
+        Conversation(persona),
+        Router(tel, consult_doses=s.consult_doses, consult_facts=s.consult_facts),
+        tel,
         guard=GuardConfig(opening_tokens=s.guard_opening_tokens, actions=s.guard_actions),
         params=GenerationParams(max_tokens=s.reply_max_tokens, temperature=s.reply_temperature),
         cached=cache.get,
