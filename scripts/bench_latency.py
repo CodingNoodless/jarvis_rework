@@ -148,13 +148,22 @@ def first_loud_ms(
     return float(t[sel[0]]) if sel.size else None
 
 
-def last_loud_ms(
-    audio: np.ndarray, t: np.ndarray, after_ms: float, before_ms: float
+def playing_until_ms(
+    audio: np.ndarray, t: np.ndarray, onset_ms: float, before_ms: float, gap_ms: float = 300
 ) -> float | None:
+    """The last loud output sample of the reply playing at onset_ms: the loud sample before the
+    first quiet gap of at least gap_ms. The reply to the interruption itself, which starts well
+    after the gap, is not counted. None if nothing was playing after onset_ms."""
     sel = np.flatnonzero(
-        (t > after_ms) & (t < before_ms) & (np.abs(audio.astype(np.int32)) > SILENCE_LEVEL)
+        (t > onset_ms) & (t < before_ms) & (np.abs(audio.astype(np.int32)) > SILENCE_LEVEL)
     )
-    return float(t[sel[-1]]) if sel.size else None
+    if not sel.size:
+        return None
+    loud = t[sel]
+    if loud[0] - onset_ms >= gap_ms:
+        return None
+    gaps = np.flatnonzero(np.diff(loud) >= gap_ms)
+    return float(loud[gaps[0]] if gaps.size else loud[-1])
 
 
 # --- running --------------------------------------------------------------------------------
@@ -390,8 +399,8 @@ def analyze(d: Path) -> dict[str, Any]:
     for r in barge:
         row = {"span_ms": r["dur_ms"], "via": r.get("via")}
         if has_audio:
-            last = last_loud_ms(out, ot, r["start_ms"] - 5000, r["end_ms"] + 3000)
-            row["audio_ms"] = (last - r["start_ms"]) if last else None
+            last = playing_until_ms(out, ot, r["start_ms"], r["end_ms"] + 3000)
+            row["audio_ms"] = (last - r["start_ms"]) if last else 0.0
         barge_rows.append(row)
     wer = stt_wer(meta)
     gate_key = "gate_audio" if has_audio else "gate_span"
