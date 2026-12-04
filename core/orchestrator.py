@@ -28,6 +28,7 @@ from typing import Any
 
 from core.brief import dose_brief, fact_brief
 from core.chunker import Segmenter
+from core.commands import FLAGGED, NOTHING_TO_FLAG, Flag, parse_flag
 from core.conversation import Conversation
 from core.guard import GuardConfig, OpeningCheck, Verdict, sentence_offence
 from core.interfaces.audio import AudioSink
@@ -128,6 +129,7 @@ class Orchestrator:
         self._outs: list[SpeechOut] = []
         self._bg: set[asyncio.Task[None]] = set()
         self._warm: asyncio.Task[None] | None = None
+        self._last_turn: TurnResult | None = None  # what "flag that" marks (D64)
 
     @property
     def tools(self) -> Sequence[ToolSpec]:
@@ -138,6 +140,9 @@ class Orchestrator:
         self._outs = []
         if self._warm is not None and not self._warm.done():
             self._warm.cancel()  # live voice wins over the re-warm
+        flag = parse_flag(transcript)
+        if flag is not None:
+            return await self._flag_turn(res, flag, speech_end_ms)
         route = self.router.route(transcript)
         res.route = route.target
         res.category = route.category
@@ -178,11 +183,49 @@ class Orchestrator:
             res.reply = " ".join(spoken)
             self._finish_spans(res, speech_end_ms)
             self._log_transcript(res, speech_end_ms)
+            self._last_turn = res
         trimmed = self.conversation.trim()
         # a turn answered without the fast model (consultant, or no number) left history the
         # llama-server cache hasn't seen: re-warm it, or the next turn pays the prefill (D60)
         if not res.cancelled and (trimmed or (route.target == "consultant" and ok)):
             self._warm = asyncio.create_task(self._rewarm())
+        return res
+
+    async def _flag_turn(
+        self, res: TurnResult, flag: Flag, speech_end_ms: float | None
+    ) -> TurnResult:
+        """ "Flag that": mark the previous turn as bad in the transcript log (D64). No model, no
+        history: the conversation carries on as if the command wasn't said."""
+        res.route = "command"
+        target = self._last_turn
+        self.sink.begin()
+        line = FLAGGED if target is not None else NOTHING_TO_FLAG
+        self.telemetry.event("flag", target=target.request_id if target else None,
+                             reason=flag.reason is not None)  # fmt: skip
+        if target is not None and self.transcript_sink is not None:
+            with contextlib.suppress(Exception):
+                self.transcript_sink({
+                    "kind": "flag", "v": 1, "at": self.clock().isoformat(timespec="seconds"),
+                    "request_id": res.request_id, "target": target.request_id,
+                    "reason": flag.reason, "user": target.transcript, "reply": target.reply,
+                    "route": target.route, "category": target.category,
+                    "tool_calls": [{"name": c.name, "arguments": c.arguments}
+                                   for c in target.tool_calls],
+                })  # fmt: skip
+        out = self._active = SpeechOut(self.tts, self.sink, self.telemetry, self.cached)
+        self._outs = [out]
+        try:
+            out.say(line)
+            out.release()
+            await out.synthesized()
+            res.last_audio_ms = await self.sink.drain()
+        except asyncio.CancelledError:
+            res.cancelled = True
+            await self._stop_audio()
+            raise
+        finally:
+            res.reply = line
+            self._finish_spans(res, speech_end_ms)
         return res
 
     def _log_transcript(self, res: TurnResult, speech_end_ms: float | None) -> None:

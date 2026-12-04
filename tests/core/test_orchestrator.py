@@ -39,6 +39,8 @@ def build(
     cache = {
         "Certainly, sir.": AudioFrame(b"Certainly, sir. (cached)", 16000),
         "One moment, sir.": AudioFrame(b"One moment, sir. (cached)", 16000),
+        "Flagged, sir.": AudioFrame(b"Flagged, sir. (cached)", 16000),
+        "Nothing to flag yet, sir.": AudioFrame(b"Nothing to flag yet, sir. (cached)", 16000),
     }
     o = Orchestrator(
         llm, t, sink, Dispatcher(tmp / "audit.jsonl", [make_get_time(lambda: NOW)]),
@@ -374,3 +376,32 @@ async def test_each_turn_is_logged_to_the_transcript_sink(tmp_path: Path) -> Non
     assert records[1]["consulted"] == "fake-1"
     assert records[0]["v"] == 1
     assert records[0]["cancelled"] is False
+
+
+async def test_flag_that_marks_the_previous_turn(tmp_path: Path) -> None:
+    records: list[dict[str, object]] = []
+    llm = ScriptedLLM(("Sydney, sir.", ()))
+    o, sink, _ = build_consult(llm, tmp_path, None)
+    o.router.consult_facts = False
+    o.transcript_sink = records.append
+    first = await o.run_turn("What's the capital of Australia?")
+    history = list(o.conversation.history)
+    res = await o.run_turn("Flag that, it's Canberra.")
+    assert sink.text().endswith("Flagged, sir. (cached)")
+    assert len(llm.calls) == 1  # the command never reaches the model
+    assert o.conversation.history == history  # nor the conversation
+    flag = records[-1]
+    assert flag["kind"] == "flag"
+    assert flag["target"] == first.request_id
+    assert flag["reason"] == "it's Canberra"
+    assert flag["reply"] == "Sydney, sir."
+    assert res.route == "command"
+
+
+async def test_flag_with_nothing_to_flag(tmp_path: Path) -> None:
+    records: list[dict[str, object]] = []
+    o, sink, _ = build_consult(ScriptedLLM(), tmp_path, None)
+    o.transcript_sink = records.append
+    await o.run_turn("Flag that.")
+    assert sink.text() == "Nothing to flag yet, sir. (cached)"
+    assert records == []
