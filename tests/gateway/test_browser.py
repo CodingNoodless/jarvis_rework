@@ -25,6 +25,7 @@ from typing import Any
 
 import pytest
 
+pytestmark = pytest.mark.browser
 pw = pytest.importorskip("playwright.sync_api")
 
 from core.interfaces.types import AudioFrame  # noqa: E402

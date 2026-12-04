@@ -24,7 +24,7 @@ import json
 import statistics
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -58,8 +58,10 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
     from voice.sim_audio import RecordingSink, ScriptedMic
 
     s = get_settings()
-    out = s.data_dir / "bench" / (
-        f"phone-{datetime.now():%Y%m%d-%H%M%S}" + ("-tailscale" if args.via_tailscale else "")
+    out = (
+        s.data_dir
+        / "bench"
+        / (f"phone-{datetime.now():%Y%m%d-%H%M%S}" + ("-tailscale" if args.via_tailscale else ""))
     )
     out.mkdir(parents=True, exist_ok=True)
     prompts = PROMPTS[: args.prompts]
@@ -129,7 +131,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
     spans = [r for r in mem.records if r.get("kind") == "span"]
 
     def stage(name: str) -> list[float]:
-        return [float(r["dur_ms"]) for r in spans if r.get("name") == name]
+        return [float(cast(float, r["dur_ms"])) for r in spans if r.get("name") == name]
 
     vals = [float(r["release_to_audio_ms"]) for r in rows if r["release_to_audio_ms"] is not None]
     summary = {
