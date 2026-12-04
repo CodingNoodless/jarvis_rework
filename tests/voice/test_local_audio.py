@@ -32,6 +32,7 @@ def pull(spk: LocalSpeaker, frames: int = 256) -> np.ndarray:
 # (run 47294888381 failed by 1.1 ms). These tests check order, not sub-millisecond accuracy.
 CLOCK_SLACK_MS = 5.0
 
+
 async def test_speaker_plays_queued_audio_and_stamps_first_sample() -> None:
     spk = LocalSpeaker(16000)
     spk._stream = object()  # pretend started
