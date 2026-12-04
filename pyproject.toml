@@ -24,6 +24,7 @@ bench = [
     "soundfile>=0.14.0",
 ]
 dev = [
+    "playwright>=1.48",
     "pyright>=1.1.390",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
@@ -31,6 +32,7 @@ dev = [
 ]
 voice = [
     "anthropic>=2.15.0",
+    "fastapi>=0.115",
     "faster-whisper>=1.2.1",
     "httpx>=0.29.0",
     "numpy>=2.0",
@@ -40,6 +42,7 @@ voice = [
     "piper-tts>=1.8.0",
     "pystray>=0.19",
     "sounddevice>=0.5.6",
+    "uvicorn[standard]>=0.32",
     "winrt-runtime>=3 ; sys_platform == 'win32'",
     "winrt-windows-foundation>=3 ; sys_platform == 'win32'",
     "winrt-windows-media-control>=3 ; sys_platform == 'win32'",
