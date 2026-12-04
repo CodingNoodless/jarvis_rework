@@ -28,6 +28,11 @@ def pull(spk: LocalSpeaker, frames: int = 256) -> np.ndarray:
     return out[:, 0]
 
 
+# Windows CI runners: the stream clock and now_ms() differ by a little over 1 ms at times
+# (run 47294888381 failed by 1.1 ms). These tests check order, not sub-millisecond accuracy.
+CLOCK_SLACK_MS = 5.0
+
+
 async def test_speaker_plays_queued_audio_and_stamps_first_sample() -> None:
     spk = LocalSpeaker(16000)
     spk._stream = object()  # pretend started
@@ -50,7 +55,7 @@ async def test_stop_drops_queue() -> None:
     await spk.play(AudioFrame(np.full(4000, 500, np.int16).tobytes(), 16000))
     pull(spk)
     silent_at = spk.stop()
-    assert silent_at >= now_ms() - 1
+    assert silent_at >= now_ms() - CLOCK_SLACK_MS
     assert (pull(spk) == 0).all()
 
 
@@ -61,7 +66,7 @@ async def test_drain_returns_last_sample_time() -> None:
     pull(spk)
     last = await asyncio.wait_for(spk.drain(), 1)
     assert last is not None
-    assert now_ms() >= last - 1
+    assert now_ms() >= last - CLOCK_SLACK_MS
 
 
 async def test_mic_stamps_adc_time() -> None:

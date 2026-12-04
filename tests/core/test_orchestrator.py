@@ -405,3 +405,30 @@ async def test_flag_with_nothing_to_flag(tmp_path: Path) -> None:
     await o.run_turn("Flag that.")
     assert sink.text() == "Nothing to flag yet, sir. (cached)"
     assert records == []
+
+
+async def test_a_tool_say_line_is_spoken_as_is_without_a_second_reply(tmp_path: Path) -> None:
+    from tools.media import make_media
+
+    class NoSession:
+        async def state(self) -> str | None:
+            return None
+
+        async def play(self) -> bool:
+            return False
+
+        pause = next = previous = play
+
+    call = ToolCallProposal(
+        id="c1", name="media_control", arguments={"action": "play_query", "query": "Miles Davis"}
+    )
+    llm = ScriptedLLM(("", (call,)), ("Playing Miles Davis, sir.", ()))  # the 2nd never runs
+    o, sink, _, _ = build(llm, tmp_path)
+    assert isinstance(o.dispatcher, Dispatcher)
+    o.dispatcher.register(make_media(lambda _: None, NoSession()))
+    await o.run_turn("Play some Miles Davis.")
+    assert "Playing Miles Davis" not in sink.text()
+    assert "can't play a particular song" in sink.text()
+    assert len(llm.calls) == 1
+    audit = (tmp_path / "audit.jsonl").read_text(encoding="utf-8")
+    assert '"tier": 1' in audit

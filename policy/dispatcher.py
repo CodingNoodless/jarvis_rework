@@ -31,6 +31,7 @@ RESULT_LOG_CHARS = 500
 class Tool:
     spec: ToolSpec
     run: ToolFn
+    tier: int = 0  # PLAN permission tier: 0 read-only, 1 acts on this PC (logged like all)
 
 
 class Dispatcher:
@@ -89,11 +90,13 @@ class Dispatcher:
     async def _audit(
         self, request_id: str, call: ToolCallProposal, outcome: str, result: ToolResult, ms: float
     ) -> None:
+        tool = self._tools.get(call.name)
         entry = {
             "ts": datetime.now().astimezone().isoformat(timespec="milliseconds"),
             "request_id": request_id,
             "call_id": call.id,
             "tool": call.name,
+            "tier": tool.tier if tool is not None else None,
             "args": call.arguments,
             "outcome": outcome,
             "result": result.content[:RESULT_LOG_CHARS],

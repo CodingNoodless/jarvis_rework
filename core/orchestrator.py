@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -59,6 +60,15 @@ CONSULT_NO_FIGURE = {
     "guidance.",
 }
 NO_FIGURE_DEFAULT = CONSULT_NO_FIGURE["dose"]
+
+
+def say_line(content: str) -> str | None:
+    """A tool result's ready-to-speak line (`say`), if it has one (D65)."""
+    with contextlib.suppress(ValueError, TypeError, AttributeError):
+        data = json.loads(content)
+        say = data.get("result", {}).get("say") if data.get("ok") else None
+        return say if isinstance(say, str) and say.strip() else None
+    return None
 
 
 @dataclass
@@ -522,11 +532,24 @@ class Orchestrator:
     ) -> None:
         res.tool_calls = list(first.calls)
         self.conversation.add_assistant(" ".join(spoken), first.calls)
+        says: list[str | None] = []
         for call in first.calls:
             t0 = now_ms()
             result = await self.dispatcher.execute(call, request_id=res.request_id)
             self.telemetry.record(f"tool:{call.name}", t0, now_ms(), ok=result.ok)
             self.conversation.add_tool_result(result)
+            says.append(say_line(result.content))
+        if says and all(says):  # D65: the tools' own lines, spoken as is (no paraphrase)
+            out = self._active = SpeechOut(self.tts, self.sink, self.telemetry, self.cached)
+            self._outs.append(out)
+            for line in says:
+                out.say(str(line))
+            out.release()
+            await out.synthesized()
+            self.telemetry.event("tool_say", tools=",".join(c.name for c in first.calls))
+            spoken += out.spoken
+            self.conversation.add_assistant(" ".join(out.spoken))
+            return
         second = await self._reply(
             self.conversation.messages(), prompt, res, retry_left=res.retried is None
         )
