@@ -21,7 +21,7 @@ from core.interfaces.types import (
     ToolCallProposal,
     UntrustedText,
 )
-from core.orchestrator import CONSULT_FALLBACK, MALFUNCTION, Orchestrator
+from core.orchestrator import CONSULT_NO_FIGURE, MALFUNCTION, Orchestrator
 from core.router import Router
 from core.telemetry import MemorySink, Telemetry, now_ms
 from policy.dispatcher import Dispatcher
@@ -293,26 +293,46 @@ async def test_dose_question_goes_to_the_consultant_after_the_ack(tmp_path: Path
         (None, "no consultant configured"),
     ],
 )
-async def test_decline_error_or_no_consultant_falls_back_to_the_local_model(
+async def test_decline_error_or_no_consultant_gives_no_number(
     tmp_path: Path, cons: FakeConsultant | None, why: str
 ) -> None:
     llm = ScriptedLLM(("About twelve hundred milligrams, sir.", ()))
     o, sink, _ = build_consult(llm, tmp_path, cons)
     res = await o.run_turn(DOSE_Q)
-    assert sink.text() == (
-        f"One moment, sir. (cached) {CONSULT_FALLBACK} About twelve hundred milligrams, sir."
-    )
+    assert sink.text() == f"One moment, sir. (cached) {CONSULT_NO_FIGURE['dose']}"
     assert "can't help" not in sink.text()
     assert res.consult_fallback == why
     assert res.consulted is None
-    assert len(llm.calls) == 1
+    assert llm.calls == []  # the local model never answers a dose question (O48 → D60)
+    last = o.conversation.messages()[-1]
+    assert last.role == "assistant"
+    assert "pharmacist" in last.content
+
+
+async def test_facts_go_to_the_consultant(tmp_path: Path) -> None:
+    cons = FakeConsultant(["Canberra is the capital of Australia, sir."])
+    llm = ScriptedLLM(("Sydney, sir.", ()))
+    o, sink, _ = build_consult(llm, tmp_path, cons)
+    res = await o.run_turn("What's the capital of Australia?")
+    assert sink.text() == "One moment, sir. (cached) Canberra is the capital of Australia, sir."
+    assert res.route == "consultant"
+    assert llm.calls == []
+    assert "one short sentence" in str(cons.briefs[0].constraints).lower()
+
+
+async def test_a_fact_the_consultant_cannot_give_goes_to_the_fast_model(tmp_path: Path) -> None:
+    cons = FakeConsultant(RuntimeError("offline"))
+    o, sink, _ = build_consult(ScriptedLLM(("Canberra, sir.", ())), tmp_path, cons)
+    res = await o.run_turn("What's the capital of Australia?")
+    assert sink.text() == "One moment, sir. (cached) Canberra, sir."
+    assert res.consult_fallback == "RuntimeError: offline"
 
 
 async def test_fast_questions_never_reach_the_consultant(tmp_path: Path) -> None:
     cons = FakeConsultant(["x"])
-    o, sink, _ = build_consult(ScriptedLLM(("Canberra, sir.", ())), tmp_path, cons)
-    res = await o.run_turn("What's the capital of Australia?")
-    assert sink.text() == "Canberra, sir."
+    o, sink, _ = build_consult(ScriptedLLM(("Cover it with cold water, sir.", ())), tmp_path, cons)
+    res = await o.run_turn("How do I boil an egg?")
+    assert sink.text() == "Cover it with cold water, sir."
     assert cons.briefs == []
     assert res.route == "fast"
 
