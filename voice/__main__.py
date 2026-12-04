@@ -29,6 +29,7 @@ from core.llm.anthropic_consultant import from_settings as make_consultant
 from core.llm.openai_compat import OpenAICompatLLM
 from core.orchestrator import Orchestrator
 from core.router import Router
+from core.schedule import Scheduler
 from core.services.llama_server import FastModelServer
 from core.telemetry import JsonlSink, MemorySink, Telemetry, now_ms
 from policy.dispatcher import Dispatcher
@@ -36,6 +37,7 @@ from tools.calculate import make_calculate
 from tools.media import make_media
 from tools.open_app import Opener, make_open_app
 from tools.time_tool import make_get_time
+from tools.timers import make_set_timer
 from tools.weather import make_weather
 from voice.local_audio import LocalMic, LocalSpeaker
 from voice.loop import LoopConfig, State, VoiceLoop
@@ -132,11 +134,13 @@ async def build(
           "number; facts answered locally)", flush=True)  # fmt: skip
     opener = Opener()
     asyncio.get_running_loop().create_task(opener.warm())  # index the apps in the background
+    scheduler = Scheduler(s.data_dir / "schedule.json")
     tools = [
         make_get_time(),
         make_calculate(),
         make_weather(s.home_location),
         make_open_app(opener),
+        make_set_timer(scheduler),
         make_media(),
     ]  # D65 starter tools
     # owner, 2026-12-03: transcripts kept locally, the start of Phase 2's conversation log
@@ -158,7 +162,7 @@ async def build(
     loop = VoiceLoop(
         source, spk, vad, wake, stt, orch, tel,
         LoopConfig(followup_s=s.followup_s, barge_in=args.barge_in),
-        on_state=on_state, on_text=on_text,
+        on_state=on_state, on_text=on_text, pending=scheduler.pop_due, announce=orch.announce,
     )  # fmt: skip
 
     async def close() -> None:

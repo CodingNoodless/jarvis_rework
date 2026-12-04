@@ -432,3 +432,17 @@ async def test_a_tool_say_line_is_spoken_as_is_without_a_second_reply(tmp_path: 
     assert len(llm.calls) == 1
     audit = (tmp_path / "audit.jsonl").read_text(encoding="utf-8")
     assert '"tier": 1' in audit
+
+
+async def test_announce_speaks_and_logs_without_touching_history(tmp_path: Path) -> None:
+    records: list[dict[str, object]] = []
+    llm = ScriptedLLM()
+    o, sink, _, _ = build(llm, tmp_path)
+    o.transcript_sink = records.append
+    history = list(o.conversation.history)
+    await o.announce("Your pasta timer is done, sir.")
+    assert sink.text() == "Your pasta timer is done, sir."
+    assert llm.calls == []
+    assert o.conversation.history == history
+    assert records[-1]["kind"] == "announce"
+    assert records[-1]["text"] == "Your pasta timer is done, sir."

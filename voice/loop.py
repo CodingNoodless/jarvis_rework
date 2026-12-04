@@ -12,6 +12,9 @@ States: IDLE → LISTENING → THINKING → SPEAKING → FOLLOW_UP → IDLE.
   so JARVIS's own voice never interrupts it.
   `barge_in="off"`: nothing interrupts a reply (speakers in daily use, owner 2026-12-03, until
   echo cancellation lands).
+- Unprompted lines (D65): when a timer, alarm or reminder is due, it is spoken in a gap (no
+  speech, no reply running, `announce_gap_ms` of quiet), one line each, then FOLLOW_UP. A
+  barge-in cancels it like any reply.
 - An utterance cut at a natural pause: if speech resumes within `merge_ms` of the cut and
   before any reply audio plays, the turn is cancelled and the two parts are merged.
 
@@ -65,6 +68,7 @@ class LoopConfig:
     merge_ms: float = 600.0
     max_utterance_s: float = 30.0
     barge_in: Literal["any", "wake", "off"] = "any"
+    announce_gap_ms: float = 2000.0  # quiet needed before an unprompted line (D65)
 
 
 class VoiceLoop:
@@ -80,8 +84,12 @@ class VoiceLoop:
         cfg: LoopConfig | None = None,
         on_state: Callable[[State], None] | None = None,
         on_text: Callable[[str, str], None] | None = None,
+        pending: Callable[[], list[str]] | None = None,
+        announce: Callable[[str], Awaitable[object]] | None = None,
     ) -> None:
         self.source = source
+        self.pending = pending  # due timer/alarm/reminder lines (D65)
+        self.announce = announce
         self.sink = sink
         self.vad = vad
         self.wake = wake
@@ -103,6 +111,7 @@ class VoiceLoop:
         self._last_end_ms = 0.0
         self._turn_audio_started = False
         self._last_prime_ms = -1e18
+        self._quiet_since = now_ms()
 
     # --- state --------------------------------------------------------------------------------
 
@@ -163,6 +172,40 @@ class VoiceLoop:
             await self._on_speech_end(t)
         if self.state is State.LISTENING and not self._in_speech and now_ms() > self.followup_until:
             self._set(State.IDLE)
+        if self._in_speech:
+            self._quiet_since = now_ms()
+        if self.pending is not None and self._gap():
+            lines = self.pending()
+            if lines:
+                self._start_announcement(" ".join(lines))
+
+    # --- unprompted lines (timers, alarms, reminders; D65) -----------------------------------
+
+    def _gap(self) -> bool:
+        """A gap in the conversation: nobody speaking, no reply running, and quiet for a bit."""
+        return (
+            self.announce is not None
+            and not self.busy
+            and not self._in_speech
+            and self.state in (State.IDLE, State.FOLLOW_UP)
+            and now_ms() - self._quiet_since >= self.cfg.announce_gap_ms
+        )
+
+    def _start_announcement(self, text: str) -> None:
+        assert self.announce is not None
+        self.telemetry.event("announce", chars=len(text))
+        if self.on_text is not None:
+            self.on_text("jarvis", text)
+        self._turn_audio_started = False
+        self._set(State.THINKING)
+        self.task = asyncio.create_task(self._announce_task(text))
+
+    async def _announce_task(self, text: str) -> None:
+        assert self.announce is not None
+        await self.announce(text)  # a barge-in cancels it like any reply
+        self._set(State.FOLLOW_UP)
+        self.followup_until = now_ms() + self.cfg.followup_s * 1000
+        self._quiet_since = now_ms()
 
     def _prime(self, t: float) -> None:
         """Keep the GPU clocks up while the user speaks, so the final decode is fast: the
@@ -231,6 +274,7 @@ class VoiceLoop:
             self.on_text("jarvis", str(getattr(res, "reply", "")))
         self._set(State.FOLLOW_UP)
         self.followup_until = now_ms() + self.cfg.followup_s * 1000
+        self._quiet_since = now_ms()
 
 
 async def run_forever(loop: VoiceLoop, stop: Callable[[], Awaitable[None]] | None = None) -> None:
