@@ -717,7 +717,9 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O49 Daily-use launcher: a tray app that keeps JARVIS running
 
-- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (proposal; build after your OK)
+- **Closed 2026-12-03 → D61.** Approved as described. Transcripts on (kept locally, the start of Phase 2's log), start with Windows on, fallback Rode + EarPods or the WH-1000XM5, speakers with barge-in off. Built ([session 2026-12-03-03](sessions/2026-12-03-03.md)).
+
+- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** approved (D61)
 - **Why:** the Phase 1 exit gate needs a week of daily use. Today JARVIS starts from a terminal (`uv run python -m voice --input … --output …`) and stops when the terminal closes, the PC sleeps, or the glasses disconnect.
 - **Proposal: `JARVIS` in the system tray** (`launcher/`, about one day of work):
   1. **One click to start.** A Start-menu and desktop shortcut runs the tray app without a console window. An optional "Start with Windows" menu item adds a Startup-folder shortcut (off by default).
@@ -752,7 +754,9 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O50 The shortest path to the Phase 1 exit gate
 
-- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (plan; your order and cuts)
+- **Closed 2026-12-03 → D62.** The order is (a) launcher, (b) starter tools, (c) eval suite v0, (d) HUD, speakers, wake word and dashboard as time allows, (e) one final training round, then the judged gate check. The strict judged refusal count stays. No scope cuts.
+
+- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** approved (D62)
 - **The exit gate (PLAN):** under 800 ms round trip; you use it daily for a week; zero refusals on the test set.
 - **Where the gate stands:**
   - **Latency: met on the glasses** (D59): median 694 ms on the audio clock; p90 895 ms (4 of 25 turns over 800).
@@ -795,6 +799,73 @@ Every pending proposal, question or owner task, from the moment it comes up.
   2. **Piper restarts intonation at each chunk,** including the early first-clause piece.
 - **Next:** compare the seams in the O44 `out.wav`. Then, if it's the cache, re-render the cached phrases at the live settings; if it's chunking, try a longer first piece and measure the latency cost.
 - **Needed from you:** when it happens, the time or the line ("around 10:15, the weather answer") makes it findable in the log.
+
+## O52 The final Phase 1 training round (end of the daily-use week)
+
+- **Opened:** 2026-12-03 · **Owner:** agent (prep), Rohit (rental approval at the time) · **Status:** approved (D62), scheduled for the end of the week
+- **Data:**
+  - Your real transcripts from `<data_dir>/conversations`, filtered as for v3: detector + split judge, re-labelled locally (D49). Eval items are never included.
+  - Fixes for the remaining judged failures (D54's 26 replies).
+  - Real examples of:
+    - multi-request turns;
+    - topic switches that return to the earlier topic;
+    - one-step-at-a-time guidance.
+- **Report:** v4 against v3 on three things:
+  - the judged refusal gate (strict count);
+  - the tools eval;
+  - a 10-script conversation-flow set (multi-turn scripts, added to eval suite v0).
+- **Budget:** the remaining RunPod balance, under the same rental rules. The pod is terminated at the end, and both balances are shown.
+
+## O53 Send multi-turn guidance and troubleshooting to the consultant? (proposal, not built)
+
+- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (proposal)
+- **Why:** the fast model is weakest at holding a long how-to or troubleshooting thread: one step at a time, remembering what you already tried, coming back after a detour (persona v0.5 "one step" not followed, O46). Phase 3's effort levels are the plan's answer, but they don't exist yet.
+- **Proposal: a sticky route.**
+  - **When it starts:** a turn that starts guidance or troubleshooting. Examples: "how do I set up …", "walk me through …", "X isn't working", "I'm getting an error …". Single questions ("how do I boil an egg") are not included.
+  - **What happens:** the conversation goes to the consultant and stays there until the topic changes or the follow-up window lapses.
+  - **The brief:** the scrubbed conversation so far (names stripped, D58), not just the last two turns.
+- **Cost per conversation** (estimate; to be measured):
+  - **Basis:** the measured Opus 5.5 consults ($4 / $20 per million tokens in / out): a dose answer is about $0.0065 a turn and a fact $0.0014.
+  - **A guidance turn** carries the growing history (about 1,500 tokens in by turn 8) and a 2–3 sentence answer, so roughly $0.008–0.012 a turn.
+  - **An 8-turn troubleshooting conversation** would be about $0.06–0.10. At 3 a day, that's about $6–9 a month, inside the $20 monthly cap.
+- **Latency:** each turn plays "One moment, sir." at once, then the answer about 1.5–2.1 s after you stop speaking (measured dose consults, first answer median 2,085 ms; facts 899 ms). The fast model is 0.2–0.6 s.
+  - **The cost:** a 1–2 s wait on every turn of the conversation, which is the main downside for a back-and-forth.
+  - **Option:** the acknowledgment only on the first turn, with later turns silent until the answer.
+- **Measure before deciding:**
+  - Run the 10 conversation-flow scripts (O52, eval suite v0) through the turn path with and without the route: step-following, remembered context, and return after a topic switch, judged.
+  - Plus cost and time per turn and per conversation.
+  - About $1 of consultant spend.
+- **Needed from you:** after the measurement, go / no-go.
+
+## O54 Away from home: an early iPhone web client (proposal, not built)
+
+- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (proposal; a timing change for the existing thin-client item, logged in DECISIONS only if approved)
+- **What:** after the Phase 1 gate, a page served by the gateway that you open in iPhone Safari over Tailscale HTTPS, with the glasses connected to the phone as a Bluetooth headset.
+  - **Tap to talk:** hold the button, or tap once and let end-of-speech stop it. There is no wake word on the phone.
+  - **How audio flows:** it streams to the Core through the gateway, and the reply streams back.
+  - **Same agent:** the conversation history and transcripts are the ones the desk uses.
+- **How:**
+  - **Gateway v0** (FastAPI): the PLAN's split, WebSocket for messages and WebRTC for live audio (aiortc on the Core).
+  - **The voice loop** already takes its mic and speaker as interfaces (`AudioSource` / `AudioSink`), so the gateway plugs in a network source and sink.
+  - **HTTPS:** `tailscale serve` gives a valid `*.ts.net` certificate, which Safari needs before it allows the mic.
+  - **Access:** the tailnet only, plus a per-device token. No ports open to the internet.
+- **Expected latency over mobile data** (estimate; measured with the existing live benchmark before anything is called done):
+  - **Today's base:** 694 ms median on the glasses at home (D59).
+  - **Network:** + about 60–150 ms over 5G/LTE with a direct Tailscale path (uplink + downlink + a small jitter buffer). Add 100–300 ms more if Tailscale falls back to a relay (DERP).
+  - **Tap to talk** can end the utterance on release, saving the 150 ms end-of-speech wait.
+  - **Likely range:** about 650–850 ms on a good direct path, 900–1,100 ms through a relay. The 800 ms gate is a home figure, so this won't always meet it.
+- **iOS limits:**
+  - **Foreground only:** Safari must stay in front with the screen on. Locking the phone or switching apps stops the mic. There is no background listening and no wake word.
+  - **Screen:** the page keeps the screen awake while open (the Wake Lock API, Safari 16.4+), which costs battery.
+  - **Audio quality:** with a Bluetooth headset, iOS uses its hands-free profile for mic + speaker (narrowband), the same quality as at the desk.
+  - **First use:** it needs a tap to start audio and a mic permission prompt.
+  - **Real background use** needs the native app (`ios/`, Phase 3–4, built on your Mac).
+- **Effort:** about 4–6 days.
+  - Gateway v0 with WebRTC audio: 2–3 days.
+  - The page: 1 day.
+  - Token auth: 0.5 day.
+  - A live mobile-data latency run with you: 1 day.
+- **Needed from you:** approve (then a D-entry moves the thin client earlier, after the Phase 1 gate) or leave it for Phase 4.
 
 ## O47 Route factual questions to the consultant?
 

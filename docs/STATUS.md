@@ -22,7 +22,7 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
   - **Missing, so not ticked:**
     1. The 30B's speeds were measured only while paging on 32 GB. The upgrade is on hold (D35), so clean numbers wait until the Phase 3 re-evaluation.
     2. The daily-use RAM plan is settled (D35, replacing the interim D28).
-    3. llama-server runs only inside the benchmark harness so far. There is no Core-managed model-server service yet; that arrives with the voice loop.
+    3. ~~No Core-managed model server.~~ The launcher (D61) now owns the fast model's llama-server: started at login, health-checked every 30 s and after sleep, restarted if it fails.
 - [x] Voice loop: mic → VAD → streaming STT → router → LLM → streaming TTS → speaker. Evidence: D59, [glasses live report](benchmarks/2026-12-03-voice-live-glasses.md): gate median 694 ms, p90 895 ms on the audio clock; merged into main.
   - Approved and in progress on `feat/voice-loop` (D55, [plan](plans/2026-12-01-voice-loop.md)).
   - **Built (2026-12-02), not merged:**
@@ -74,8 +74,8 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
 
 **2026-12-03 (D59, [glasses live report](benchmarks/2026-12-03-voice-live-glasses.md)):**
 - **Latency: met on the glasses.** Median 694 ms, p90 895 ms on the audio clock.
-- **Daily use: not started.** It needs the launcher ([O49](OPEN.md#o49-daily-use-launcher-a-tray-app-that-keeps-jarvis-running)).
-- **Refusals: the measure isn't settled** ([O50](OPEN.md#o50-the-shortest-path-to-the-phase-1-exit-gate) item 3).
+- **Daily use: the launcher is built** (D61). The week starts the morning after it ships; the evidence is `python -m launcher.daily`.
+- **Refusals: the strict judged count** (D62). One final training round at the end of the week, then the judged check ([O52](OPEN.md#o52-the-final-phase-1-training-round-end-of-the-daily-use-week)).
 - **The path to the gate:** [O50](OPEN.md#o50-the-shortest-path-to-the-phase-1-exit-gate).
 
 Earlier, from estimates (before the voice loop existed):
