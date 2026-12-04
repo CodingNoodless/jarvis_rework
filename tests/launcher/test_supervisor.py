@@ -152,3 +152,13 @@ def test_unhealthy_server_is_restarted(tmp_path: Path) -> None:
     w.server.ok = False
     w.step(31)
     assert w.server.starts == 2
+
+
+def test_pairing_code_line_becomes_a_notice(tmp_path: Path) -> None:
+    w = World(tmp_path, GLASSES)
+    notices: list[str] = []
+    w.sup.on_notice = notices.append
+    w.step()
+    w.on_line("PAIRING CODE 123456 (for the JARVIS phone page; expires in 10 minutes)")
+    w.on_line("phone gateway: http://127.0.0.1:8765")
+    assert notices == ["PAIRING CODE 123456 (for the JARVIS phone page; expires in 10 minutes)"]

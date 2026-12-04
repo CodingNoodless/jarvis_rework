@@ -142,6 +142,7 @@ class Supervisor:
         server: Server,
         clock: Callable[[], float] = time.time,
         on_status: Callable[[Status], None] | None = None,
+        on_notice: Callable[[str], None] | None = None,
     ) -> None:
         self.profiles = profiles
         self.log = log
@@ -150,6 +151,7 @@ class Supervisor:
         self.server = server
         self.clock = clock
         self.on_status = on_status
+        self.on_notice = on_notice  # e.g. the phone pairing code, as a Windows notification
         self.status = Status(since=clock())
         self.child: Child | None = None
         self.profile: Profile | None = None
@@ -335,6 +337,8 @@ class Supervisor:
             self._set(self.child_state)
             return
         self.log.write(f"  voice | {line}")
+        if line.startswith("PAIRING CODE") and self.on_notice is not None:
+            self.on_notice(line)
 
     def _set(self, state: str, detail: str = "") -> None:
         prof = self.profile.name if self.profile is not None and self.child is not None else None

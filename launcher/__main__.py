@@ -71,7 +71,7 @@ class Tray:
         )
         self.sup = Supervisor(
             profiles, self.log, scan=devices.scan, spawn=VoiceChild, server=LlamaServer(),
-            on_status=self._status,
+            on_status=self._status, on_notice=self._notice,
         )  # fmt: skip
         item, menu = pystray.MenuItem, pystray.Menu
         self.icon = pystray.Icon(
@@ -95,6 +95,10 @@ class Tray:
         st = self.sup.status
         where = f" on {st.profile}" if st.profile else ""
         return f"{st.state}{where}" + (f": {st.detail}" if st.detail else "")
+
+    def _notice(self, line: str) -> None:
+        with contextlib.suppress(Exception):
+            self.icon.notify(line, "JARVIS")
 
     def _status(self, st: Status) -> None:
         with contextlib.suppress(Exception):
