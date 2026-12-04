@@ -25,6 +25,8 @@ from core.telemetry import now_ms
 
 ToolFn = Callable[[Mapping[str, JsonValue]], Awaitable[JsonValue]]
 RESULT_LOG_CHARS = 500
+# D66: a device below a tool's tier (the phone, until voice ID exists) is sent to the desk
+DESK_ONLY = "I'll need you at the desk for that, sir."
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,11 +51,20 @@ class Dispatcher:
     def specs(self) -> Sequence[ToolSpec]:
         return [t.spec for t in self._tools.values()]
 
-    async def execute(self, call: ToolCallProposal, *, request_id: str) -> ToolResult:
+    async def execute(
+        self, call: ToolCallProposal, *, request_id: str, max_tier: int | None = None
+    ) -> ToolResult:
         t0 = now_ms()
         tool = self._tools.get(call.name)
         problem = self._reject_reason(tool, call)
-        if tool is None or problem is not None:
+        if tool is not None and problem is None and max_tier is not None and tool.tier > max_tier:
+            problem = f"tier {tool.tier} needs the desk (this device allows up to {max_tier})"
+            result = ToolResult(
+                call_id=call.id, name=call.name, ok=False, error=problem,
+                content=json.dumps({"ok": False, "error": problem, "say": DESK_ONLY}),
+            )  # fmt: skip
+            outcome = "rejected"
+        elif tool is None or problem is not None:
             result = ToolResult(
                 call_id=call.id, name=call.name, ok=False,
                 content=json.dumps({"ok": False, "error": problem}), error=problem,
