@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     # defaults: glasses, Rode + EarPods, Rode + WH-1000XM5, speakers with barge-in off), and the
     # local time of the evening summary
     audio_profiles: str = ""
+    # starter tools (D65)
+    home_location: str = ""  # weather when no place is named ("Fremont, CA"); .env only
+    tavily_api_key: SecretStr | None = None
+    web_search_monthly_cap: int = Field(default=1000, ge=0)  # Tavily's free tier; never past it
+    web_search_warn_at: int = Field(default=800, ge=0)
     daily_summary_at: str = "21:00"
 
     consultant_api_key: SecretStr | None = None
@@ -81,7 +86,11 @@ class Settings(BaseSettings):
         return value.expanduser()
 
     @field_validator(
-        "consultant_api_key", "audio_input_device", "audio_output_device", mode="before"
+        "consultant_api_key",
+        "tavily_api_key",
+        "audio_input_device",
+        "audio_output_device",
+        mode="before",
     )
     @classmethod
     def _empty_key_is_none(cls, value: object) -> object:
