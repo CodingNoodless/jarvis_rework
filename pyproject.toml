@@ -36,7 +36,9 @@ voice = [
     "numpy>=2.0",
     "onnxruntime>=1.20",
     "openwakeword>=0.6.0",
+    "pillow>=10",
     "piper-tts>=1.8.0",
+    "pystray>=0.19",
     "sounddevice>=0.5.6",
 ]
 

@@ -10,6 +10,8 @@ States: IDLE → LISTENING → THINKING → SPEAKING → FOLLOW_UP → IDLE.
   `barge_in="any"`: any speech barges in (a headset or the glasses: no echo).
   `barge_in="wake"`: only the wake word does (speakers, until echo cancellation lands, D55),
   so JARVIS's own voice never interrupts it.
+  `barge_in="off"`: nothing interrupts a reply (speakers in daily use, owner 2026-12-03, until
+  echo cancellation lands).
 - An utterance cut at a natural pause: if speech resumes within `merge_ms` of the cut and
   before any reply audio plays, the turn is cancelled and the two parts are merged.
 
@@ -62,7 +64,7 @@ class LoopConfig:
     preroll_ms: float = 300.0
     merge_ms: float = 600.0
     max_utterance_s: float = 30.0
-    barge_in: Literal["any", "wake"] = "any"
+    barge_in: Literal["any", "wake", "off"] = "any"
 
 
 class VoiceLoop:

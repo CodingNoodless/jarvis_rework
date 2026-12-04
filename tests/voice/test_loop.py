@@ -99,7 +99,7 @@ def make(
     stt: FakeSTT,
     *,
     speak_s: float = 0.0,
-    barge_in: Literal["any", "wake"] = "any",
+    barge_in: Literal["any", "wake", "off"] = "any",
     followup_s: float = 8.0,
 ):  # type: ignore[no-untyped-def]
     vad, wake, sink = ScriptVAD(), ScriptWake(), Sink()
@@ -236,6 +236,19 @@ async def test_wake_only_barge_in_ignores_plain_speech() -> None:
     await frame(loop, wake=wake)  # the wake word does barge in
     assert turns.cancelled == 1
     assert loop.state is State.LISTENING
+
+
+async def test_barge_in_off_ignores_speech_and_the_wake_word() -> None:
+    loop, vad, wake, sink, turns = make(
+        FakeSTT("Hey Jarvis, story.", "Hey Jarvis, stop."), speak_s=5.0, barge_in="off"
+    )
+    await utterance(loop, vad, wake=wake)
+    await asyncio.sleep(0.01)
+    sink.is_playing = True
+    await frame(loop)
+    await frame(loop, vad, S)  # speakers: JARVIS's own voice
+    await frame(loop, wake=wake)
+    assert turns.cancelled == 0
 
 
 async def test_resumed_speech_before_reply_audio_is_merged() -> None:
