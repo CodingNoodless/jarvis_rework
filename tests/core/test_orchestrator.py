@@ -320,6 +320,17 @@ async def test_facts_go_to_the_consultant(tmp_path: Path) -> None:
     assert "one short sentence" in str(cons.briefs[0].constraints).lower()
 
 
+async def test_a_consulted_turn_rewarms_the_fast_model_cache(tmp_path: Path) -> None:
+    cons = FakeConsultant(["Canberra is the capital of Australia, sir."])
+    llm = ScriptedLLM(("", ()))
+    o, _, _ = build_consult(llm, tmp_path, cons)
+    await o.run_turn("What's the capital of Australia?")
+    assert o._warm is not None  # pyright: ignore[reportPrivateUsage]
+    await o._warm  # pyright: ignore[reportPrivateUsage]
+    assert len(llm.calls) == 1  # the one-token re-warm, with the consulted exchange in it
+    assert any("Canberra" in m.content for m in llm.calls[0])
+
+
 async def test_a_fact_the_consultant_cannot_give_goes_to_the_fast_model(tmp_path: Path) -> None:
     cons = FakeConsultant(RuntimeError("offline"))
     o, sink, _ = build_consult(ScriptedLLM(("Canberra, sir.", ())), tmp_path, cons)

@@ -143,6 +143,7 @@ class Orchestrator:
         )
         msgs = self.conversation.begin_turn(transcript, self.clock())
         spoken: list[str] = []
+        ok = False
         try:
             if route.target == "consultant":
                 ok = await self._consult_turn(transcript, res, spoken, route, earlier, last)
@@ -171,12 +172,16 @@ class Orchestrator:
         finally:
             res.reply = " ".join(spoken)
             self._finish_spans(res, speech_end_ms)
-        if not res.cancelled and self.conversation.trim():
+        trimmed = self.conversation.trim()
+        # a turn answered without the fast model (consultant, or no number) left history the
+        # llama-server cache hasn't seen: re-warm it, or the next turn pays the prefill (D60)
+        if not res.cancelled and (trimmed or (route.target == "consultant" and ok)):
             self._warm = asyncio.create_task(self._rewarm())
         return res
 
     async def _rewarm(self) -> None:
-        """After a trim, cache the new prefix while nobody is talking (one-token request)."""
+        """After a trim or a consulted turn, cache the new prefix while nobody is talking
+        (one-token request)."""
         t0 = now_ms()
         msgs = [*self.conversation.messages(), ChatMessage(role="user", content=".")]
         with contextlib.suppress(Exception):
