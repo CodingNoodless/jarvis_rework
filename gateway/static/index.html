@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="JARVIS">
+<meta name="theme-color" content="#05080c">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/static/style.css">
+<title>JARVIS</title>
+</head>
+<body>
+<header>
+  <div class="status"><span id="dot" class="dot offline"></span><span id="status">Offline</span></div>
+  <div id="route" class="route">Mic: not open yet</div>
+</header>
+
+<main id="log" aria-live="polite"></main>
+
+<footer>
+  <div id="hint" class="hint">Hold to talk. Tap while JARVIS speaks to stop him.</div>
+  <button id="talk" class="talk" aria-label="Hold to talk">
+    <span class="ring"></span><span id="talkLabel">Hold to talk</span>
+  </button>
+  <div id="metric" class="metric"></div>
+</footer>
+
+<section id="pair" class="pair hidden">
+  <h1>Pair this phone</h1>
+  <p>Once only. Tap <b>Show code on PC</b>, then type the 6-digit code from the notification on your PC.</p>
+  <button id="pairRequest" class="secondary">Show code on PC</button>
+  <input id="pairCode" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="123456" autocomplete="one-time-code">
+  <button id="pairSend">Pair</button>
+  <p id="pairMsg" class="pairmsg"></p>
+</section>
+
+<script src="/static/audio.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
