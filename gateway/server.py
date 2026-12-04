@@ -18,6 +18,12 @@ class CoreBrain:
         self.orch = orch
         self.max_tier = max_tier
 
+    def prime(self) -> None:
+        """Wake the GPU while the phone's button is held, so the final decode is fast."""
+        prime = getattr(self.stt, "prime", None)
+        if prime is not None:
+            prime()
+
     async def transcribe(self, pcm16k: bytes) -> str:
         tr = await self.stt.transcribe(pcm16k, 16000)
         return strip_wake(tr.text)

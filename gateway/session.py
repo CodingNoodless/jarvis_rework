@@ -39,6 +39,7 @@ from core.telemetry import Telemetry, now_ms
 
 MAX_UTTERANCE_BYTES = 16000 * 2 * 60  # 60 s
 MIN_UTTERANCE_BYTES = 16000 * 2 // 5  # 200 ms: shorter is a tap, not speech
+PRIME_EVERY_BYTES = 16000  # 0.5 s: keep the GPU clocks up while the user talks (as the desk does)
 
 Send = Callable[[dict[str, Any] | bytes], Awaitable[None]]
 
@@ -152,7 +153,15 @@ class PhoneSession:
 
     def on_audio(self, data: bytes) -> None:
         if self.recording and len(self.buf) + len(data) <= MAX_UTTERANCE_BYTES:
+            before = len(self.buf)
             self.buf.extend(data)
+            if before // PRIME_EVERY_BYTES != len(self.buf) // PRIME_EVERY_BYTES or not before:
+                self._prime()
+
+    def _prime(self) -> None:
+        prime = getattr(self.brain, "prime", None)
+        if prime is not None:
+            prime()
 
     async def interrupt(self) -> None:
         if self.sink is not None:

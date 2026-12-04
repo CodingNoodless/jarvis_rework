@@ -152,3 +152,19 @@ def test_interrupt_or_talking_over_cancels_the_turn(tmp_path: Path, how: str) ->
         while msgs[-1]["state"] not in ("idle", "listening"):
             msgs, _ = recv_until(ws, "state")
     assert brain.cancelled == 1
+
+
+def test_holding_the_button_primes_the_gpu(tmp_path: Path) -> None:
+    brain = Brain()
+    primes: list[int] = []
+    brain.prime = lambda: primes.append(1)  # type: ignore[attr-defined]
+    client, token, _ = setup(tmp_path, brain)
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text(json.dumps({"type": "hello", "token": token}))
+        recv_until(ws, "ready")
+        ws.send_text(json.dumps({"type": "start"}))
+        for i in range(0, len(SPEECH), 1280):
+            ws.send_bytes(SPEECH[i : i + 1280])
+        ws.send_text(json.dumps({"type": "end"}))
+        recv_until(ws, "reply")
+    assert len(primes) >= 2  # first chunk, then every 0.5 s
