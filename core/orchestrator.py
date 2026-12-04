@@ -24,6 +24,7 @@ import contextlib
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 from core.brief import dose_brief, fact_brief
 from core.chunker import Segmenter
@@ -75,6 +76,7 @@ class TurnResult:
     route: str = "fast"
     consulted: str | None = None  # the consultant's model, when it answered
     consult_fallback: str | None = None  # why the local model answered a consultant question
+    category: str | None = None  # the route's category (dose, fact, ...)
 
 
 @dataclass
@@ -104,6 +106,7 @@ class Orchestrator:
         consultant: CloudConsultant | None = None,
         consult_names: Sequence[str] = (),
         consult_cap_usd: float = 0.25,
+        transcript_sink: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         self.llm = llm
         self.tts = tts
@@ -120,6 +123,7 @@ class Orchestrator:
         self.consultant = consultant
         self.consult_names = tuple(consult_names)
         self.consult_cap_usd = consult_cap_usd
+        self.transcript_sink = transcript_sink
         self._active: SpeechOut | None = None
         self._outs: list[SpeechOut] = []
         self._bg: set[asyncio.Task[None]] = set()
@@ -136,6 +140,7 @@ class Orchestrator:
             self._warm.cancel()  # live voice wins over the re-warm
         route = self.router.route(transcript)
         res.route = route.target
+        res.category = route.category
         self.sink.begin()
         earlier = [m.content for m in self.conversation.history if m.role == "user"]
         last = next(
@@ -172,12 +177,32 @@ class Orchestrator:
         finally:
             res.reply = " ".join(spoken)
             self._finish_spans(res, speech_end_ms)
+            self._log_transcript(res, speech_end_ms)
         trimmed = self.conversation.trim()
         # a turn answered without the fast model (consultant, or no number) left history the
         # llama-server cache hasn't seen: re-warm it, or the next turn pays the prefill (D60)
         if not res.cancelled and (trimmed or (route.target == "consultant" and ok)):
             self._warm = asyncio.create_task(self._rewarm())
         return res
+
+    def _log_transcript(self, res: TurnResult, speech_end_ms: float | None) -> None:
+        """One record per turn for the local conversation log (owner, 2026-12-03: kept on this
+        PC under JARVIS_DATA_DIR, the start of Phase 2's conversation log). Schema v1."""
+        if self.transcript_sink is None:
+            return
+        gate = None
+        if res.first_audio_ms is not None and speech_end_ms is not None:
+            gate = round(res.first_audio_ms - speech_end_ms, 1)
+        with contextlib.suppress(Exception):  # logging never breaks a turn
+            self.transcript_sink({
+                "kind": "turn", "v": 1, "at": self.clock().isoformat(timespec="seconds"),
+                "request_id": res.request_id, "user": res.transcript, "reply": res.reply,
+                "route": res.route, "category": res.category, "consulted": res.consulted,
+                "consult_fallback": res.consult_fallback,
+                "tool_calls": [{"name": c.name, "arguments": c.arguments} for c in res.tool_calls],
+                "retried": res.retried, "dropped": [list(d) for d in res.dropped],
+                "cancelled": res.cancelled, "error": res.error, "gate_ms": gate,
+            })  # fmt: skip
 
     async def _rewarm(self) -> None:
         """After a trim or a consulted turn, cache the new prefix while nobody is talking

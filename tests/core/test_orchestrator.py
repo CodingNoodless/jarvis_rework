@@ -357,3 +357,20 @@ async def test_barge_in_during_a_consult_cancels_it(tmp_path: Path) -> None:
     with pytest.raises(asyncio.CancelledError):
         await task
     assert "Late answer" not in sink.text()
+
+
+async def test_each_turn_is_logged_to_the_transcript_sink(tmp_path: Path) -> None:
+    records: list[dict[str, object]] = []
+    cons = FakeConsultant(["Canberra is the capital of Australia, sir."])
+    o, _, _ = build_consult(ScriptedLLM(("Cover it with cold water, sir.", ())), tmp_path, cons)
+    o.transcript_sink = records.append
+    await o.run_turn("How do I boil an egg?")
+    await o.run_turn("What's the capital of Australia?")
+    assert [(r["user"], r["route"], r["category"]) for r in records] == [
+        ("How do I boil an egg?", "fast", None),
+        ("What's the capital of Australia?", "consultant", "fact"),
+    ]
+    assert records[0]["reply"] == "Cover it with cold water, sir."
+    assert records[1]["consulted"] == "fake-1"
+    assert records[0]["v"] == 1
+    assert records[0]["cancelled"] is False

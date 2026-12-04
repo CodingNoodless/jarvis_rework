@@ -5,7 +5,9 @@
 
 Starts (or reuses) the fast model's llama-server, loads STT, VAD, wake word and TTS, warms the
 cached prefix, then listens for "hey jarvis". Spans go to <data_dir>/logs/voice-YYYYMMDD.jsonl,
-tool calls to <data_dir>/audit/actions.jsonl. Ctrl+C stops it.
+tool calls to <data_dir>/audit/actions.jsonl, and, unless JARVIS_LOG_TRANSCRIPTS=false, one
+record per turn to <data_dir>/conversations/conversation-YYYYMMDD.jsonl. Ctrl+C stops it; the
+launcher (python -m launcher) runs it with --exit-on-stdin-eof.
 """
 
 from __future__ import annotations
@@ -124,6 +126,10 @@ async def build(
     print("consultant:", consultant.model if consultant else "off (dose questions get no "
           "number; facts answered locally)", flush=True)  # fmt: skip
     tools = [make_get_time(), make_calculate()]
+    # owner, 2026-12-03: transcripts kept locally, the start of Phase 2's conversation log
+    talk_sink = (
+        JsonlSink(s.data_dir / "conversations", "conversation") if s.log_transcripts else None
+    )
     orch = Orchestrator(
         llm, tts, spk, Dispatcher(s.data_dir / "audit" / "actions.jsonl", tools),
         Conversation(persona),
@@ -135,6 +141,7 @@ async def build(
         consultant=consultant,
         consult_names=split_names(s.consultant_strip_names),
         consult_cap_usd=min(s.consult_turn_cap_usd, s.consultant_task_cap_usd),
+        transcript_sink=talk_sink.emit if talk_sink is not None else None,
     )  # fmt: skip
     print(f"prefix cached in {await warm(llm, persona, orch):.0f} ms", flush=True)
     loop = VoiceLoop(
@@ -151,6 +158,8 @@ async def build(
         await llm.aclose()
         server.stop()
         log_sink.close()
+        if talk_sink is not None:
+            talk_sink.close()
 
     if local_mic is not None and local_spk is not None:
         local_mic.start()
@@ -164,8 +173,13 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--input", help="mic: WASAPI device name substring or index")
     ap.add_argument("--output", help="speaker: WASAPI device name substring or index")
     ap.add_argument(
-        "--barge-in", choices=("any", "wake"), default="any",
-        help="any: speech interrupts (headset, glasses); wake: only the wake word (speakers)",
+        "--barge-in", choices=("any", "wake", "off"), default="any",
+        help="any: speech interrupts (headset, glasses); wake: only the wake word; off: nothing "
+        "interrupts (speakers without echo cancellation)",
+    )  # fmt: skip
+    ap.add_argument(
+        "--exit-on-stdin-eof", action="store_true",
+        help="stop cleanly when stdin closes (how the launcher stops it)",
     )  # fmt: skip
     return ap
 
@@ -181,12 +195,31 @@ async def amain(args: argparse.Namespace) -> int:
 
     loop, close = await build(s, args, on_state=state, on_text=text)
     print('Say "hey jarvis". Ctrl+C to stop.', flush=True)
+    main_task = asyncio.current_task()
+    if args.exit_on_stdin_eof and main_task is not None:
+        watch_stdin(asyncio.get_running_loop(), main_task)
     try:
         await loop.run()
+    except asyncio.CancelledError:
+        print("[stopping] stdin closed", flush=True)
     finally:
         await loop._cancel_turn()  # pyright: ignore[reportPrivateUsage]
         await close()
     return 0
+
+
+def watch_stdin(aloop: asyncio.AbstractEventLoop, task: asyncio.Task[Any]) -> None:
+    """Cancel `task` when stdin reaches EOF: the launcher closes the pipe to stop the loop
+    cleanly (Windows has no SIGTERM, and Ctrl+C can't be sent to one child)."""
+    import threading
+
+    def run() -> None:
+        with contextlib.suppress(Exception):
+            while sys.stdin.read(1024):
+                pass
+        aloop.call_soon_threadsafe(task.cancel)
+
+    threading.Thread(target=run, name="stdin-eof", daemon=True).start()
 
 
 def main(argv: list[str] | None = None) -> int:

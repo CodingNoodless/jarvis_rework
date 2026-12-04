@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     wake_model: Path = Path("models/wakeword/oww-v0.5.1/hey_jarvis_v0.1.onnx")  # D55: v0
     wake_threshold: float = Field(default=0.3, gt=0, lt=1)  # O44 recording: 21 of 23 vs 20 at 0.5
     followup_s: float = Field(default=8.0, ge=0)
+    # owner, 2026-12-03: keep turn transcripts locally (under data_dir/conversations, never
+    # committed), the start of Phase 2's conversation log
+    log_transcripts: bool = True
 
     consultant_api_key: SecretStr | None = None
     consultant_monthly_cap_usd: float = Field(default=20.0, ge=0)
