@@ -28,9 +28,47 @@ SPEC = ToolSpec(
 
 MAX_S = 24 * 3600
 _DURATION_WORDS = frozenset(
-    "a an one two three four five six seven eight nine ten eleven twelve fifteen twenty thirty "
-    "forty fifty sixty ninety hundred half quarter and of hour hours hr hrs minute minutes min "
-    "mins second seconds sec secs timer".split()
+    [
+        "a",
+        "an",
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+        "fifteen",
+        "twenty",
+        "thirty",
+        "forty",
+        "fifty",
+        "sixty",
+        "ninety",
+        "hundred",
+        "half",
+        "quarter",
+        "and",
+        "of",
+        "hour",
+        "hours",
+        "hr",
+        "hrs",
+        "minute",
+        "minutes",
+        "min",
+        "mins",
+        "second",
+        "seconds",
+        "sec",
+        "secs",
+        "timer",
+    ]
 )
 
 
