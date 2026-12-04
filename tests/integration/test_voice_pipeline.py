@@ -29,13 +29,18 @@ pytestmark = pytest.mark.skipif(
 
 
 def synth(texts: list[str]) -> list[np.ndarray]:
-    from piper import PiperVoice
+    from piper import PiperVoice, SynthesisConfig
     from scipy.signal import resample_poly
 
     v = PiperVoice.load(str(S.piper_voice_path()))
+    # no sampling noise: the same audio every run, so STT can't flip on a borderline word
+    # ("Spain" was heard as "Underspine" or "stain" in about 1 run in 5)
+    cfg = SynthesisConfig(noise_scale=0.0, noise_w_scale=0.0)
     out = []
     for t in texts:
-        x = np.frombuffer(b"".join(c.audio_int16_bytes for c in v.synthesize(t)), np.int16)
+        x = np.frombuffer(
+            b"".join(c.audio_int16_bytes for c in v.synthesize(t, syn_config=cfg)), np.int16
+        )
         out.append(
             np.clip(
                 resample_poly(x.astype(np.float32), 16000, v.config.sample_rate), -32768, 32767
