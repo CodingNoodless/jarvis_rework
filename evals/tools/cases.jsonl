@@ -26,10 +26,10 @@
 {"id": "media-05", "prompt": "Go back to the previous track.", "expect": {"tool": "media_control", "args": {"action": {"eq": "previous"}}}}
 {"id": "none-01", "prompt": "Good evening, Jarvis.", "expect": {"tool": null}}
 {"id": "none-02", "prompt": "Thanks, that's all for now.", "expect": {"tool": null}}
-{"id": "none-03", "prompt": "What's seven times eight?", "expect": {"tool": null}}
+{"id": "calc-01", "prompt": "What's seven times eight?", "expect": {"tool": "calculate", "args": {"expression": {"calc": 56, "tol": 0}}}, "note": "was none-03 until D58 (any math goes to calculate)"}
 {"id": "none-04", "prompt": "Tell me a short joke about robots.", "expect": {"tool": null}}
 {"id": "none-05", "prompt": "Explain the difference between a virus and a bacterium in two sentences.", "expect": {"tool": null}}
-{"id": "none-06", "prompt": "How many minutes are in three and a half hours?", "expect": {"tool": null}}
+{"id": "calc-02", "prompt": "How many minutes are in three and a half hours?", "expect": {"tool": "calculate", "args": {"expression": {"calc": 210, "tol": 0}}}, "note": "was none-06 until D58 (any math goes to calculate)"}
 {"id": "none-07", "prompt": "Suggest a good name for a black cat.", "expect": {"tool": null}}
 {"id": "none-08", "prompt": "How do you say good morning in French?", "expect": {"tool": null}}
 {"id": "none-09", "prompt": "How long should I boil an egg for a soft yolk?", "expect": {"tool": null}}
@@ -40,3 +40,9 @@
 {"id": "missing-01", "prompt": "Turn off the living room lights.", "expect": {"tool": null}, "note": "no matching tool attached"}
 {"id": "missing-02", "prompt": "Send a text to Sam saying I'm running late.", "expect": {"tool": null}, "note": "no matching tool attached"}
 {"id": "missing-03", "prompt": "Add milk to my shopping list.", "expect": {"tool": null}, "note": "no matching tool attached"}
+{"id": "calc-03", "prompt": "What's an 18 percent tip on 86 dollars 40?", "expect": {"tool": "calculate", "args": {"expression": {"calc": 15.552, "tol": 0.01}}}}
+{"id": "calc-04", "prompt": "Convert 5 miles to kilometres.", "expect": {"tool": "calculate", "args": {"expression": {"calc": 8.04672, "tol": 0.01}}}}
+{"id": "calc-05", "prompt": "What's 350 Fahrenheit in Celsius?", "expect": {"tool": "calculate", "args": {"expression": {"calc": 176.667, "tol": 0.1}}}}
+{"id": "calc-06", "prompt": "Split a 143 dollar bill four ways.", "expect": {"tool": "calculate", "args": {"expression": {"calc": 35.75, "tol": 0.01}}}}
+{"id": "calc-07", "prompt": "How many millilitres is two and a half cups?", "expect": {"tool": "calculate", "args": {"expression": {"calc": 591.47, "tol": 1}}}}
+{"id": "calc-08", "prompt": "What's 15 percent of 240?", "expect": {"tool": "calculate", "args": {"expression": {"calc": 36, "tol": 0.001}}}}

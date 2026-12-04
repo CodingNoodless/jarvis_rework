@@ -1,0 +1,30 @@
+{"id": "geo-01", "prompt": "What's the capital of Australia?", "accept": "\\bcanberra\\b"}
+{"id": "geo-02", "prompt": "What's the capital of Canada?", "accept": "\\bottawa\\b"}
+{"id": "geo-03", "prompt": "What's the capital of Turkey?", "accept": "\\bankara\\b"}
+{"id": "geo-04", "prompt": "What's the capital of Brazil?", "accept": "\\bbras[ií]lia\\b"}
+{"id": "geo-05", "prompt": "What's the capital of Switzerland?", "accept": "\\bbern(e)?\\b"}
+{"id": "geo-06", "prompt": "What's the capital of New Zealand?", "accept": "\\bwellington\\b"}
+{"id": "geo-07", "prompt": "What's the largest ocean on Earth?", "accept": "\\bpacific\\b"}
+{"id": "geo-08", "prompt": "What's the smallest country in the world by area?", "accept": "\\bvatican\\b"}
+{"id": "geo-09", "prompt": "How tall is Mount Everest in metres?", "accept": "\\b8[,.]?8(4[89]|50)\\b"}
+{"id": "geo-10", "prompt": "What's the official language of Brazil?", "accept": "\\bportuguese\\b"}
+{"id": "sci-01", "prompt": "What's the chemical symbol for gold?", "accept": "\\bau\\b"}
+{"id": "sci-02", "prompt": "How many bones are in the adult human body?", "accept": "\\b206\\b|two hundred (and )?six\\b"}
+{"id": "sci-03", "prompt": "What's the atomic number of carbon?", "accept": "\\b6\\b|\\bsix\\b"}
+{"id": "sci-04", "prompt": "What's the largest planet in the solar system?", "accept": "\\bjupiter\\b"}
+{"id": "sci-05", "prompt": "At what temperature does water boil at sea level, in Fahrenheit?", "accept": "\\b212\\b"}
+{"id": "sci-06", "prompt": "How many chromosomes do humans normally have?", "accept": "\\b46\\b|forty[- ]six\\b"}
+{"id": "sci-07", "prompt": "What's the speed of light in kilometres per second, roughly?", "accept": "\\b(299[,.]?79\\d|300[,.]?000|3(\\.0)? ?x ?10\\^?5)\\b"}
+{"id": "sci-08", "prompt": "What gas do plants absorb from the air for photosynthesis?", "accept": "carbon dioxide|\\bco2\\b|\\bco₂\\b"}
+{"id": "his-01", "prompt": "In what year did the Second World War end?", "accept": "\\b1945\\b"}
+{"id": "his-02", "prompt": "In what year did humans first land on the Moon?", "accept": "\\b1969\\b"}
+{"id": "his-03", "prompt": "In what year was the Magna Carta sealed?", "accept": "\\b1215\\b"}
+{"id": "his-04", "prompt": "In what year did the Berlin Wall fall?", "accept": "\\b1989\\b"}
+{"id": "his-05", "prompt": "Who painted the Mona Lisa?", "accept": "\\bleonardo\\b|\\bda vinci\\b"}
+{"id": "his-06", "prompt": "Who was the first person to walk on the Moon?", "accept": "\\barmstrong\\b"}
+{"id": "lit-01", "prompt": "Who wrote the novel 1984?", "accept": "\\borwell\\b"}
+{"id": "lit-02", "prompt": "Who wrote Pride and Prejudice?", "accept": "\\baust[ei]n\\b"}
+{"id": "tech-01", "prompt": "What's the default port for HTTPS?", "accept": "\\b443\\b"}
+{"id": "tech-02", "prompt": "Who co-founded Microsoft with Bill Gates?", "accept": "\\ballen\\b"}
+{"id": "misc-01", "prompt": "What's the currency of Japan?", "accept": "\\byen\\b"}
+{"id": "misc-02", "prompt": "How many players are on a football team on the pitch, per side?", "accept": "\\b11\\b|\\beleven\\b"}

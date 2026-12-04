@@ -7,9 +7,31 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "timezone": {"type": "string", "description": "IANA timezone or city name, e.g. 'Asia/Tokyo' or 'Tokyo'. Omit for local time."}
+          "timezone": {
+            "type": "string",
+            "description": "IANA timezone or city name, e.g. 'Asia/Tokyo' or 'Tokyo'. Omit for local time."
+          }
         },
         "required": []
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "calculate",
+      "description": "Do arithmetic or convert units exactly. Use it for any math: sums, percentages, tips, splits, rates, doses per kilo, unit conversions. Examples: '86.40 * 0.18', '18% of 86.40', '(1200 / 3) * 2', '5 miles to km', '350 F to C', '2.5 cups to ml'.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "expression": {
+            "type": "string",
+            "description": "An arithmetic expression, or '<amount> <unit> to <unit>'."
+          }
+        },
+        "required": [
+          "expression"
+        ]
       }
     }
   },
@@ -21,10 +43,25 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "location": {"type": "string", "description": "City or place name. Use 'here' for the user's current location."},
-          "when": {"type": "string", "enum": ["now", "today", "tonight", "tomorrow", "this_week"], "description": "Time frame. Default 'now'."}
+          "location": {
+            "type": "string",
+            "description": "City or place name. Use 'here' for the user's current location."
+          },
+          "when": {
+            "type": "string",
+            "enum": [
+              "now",
+              "today",
+              "tonight",
+              "tomorrow",
+              "this_week"
+            ],
+            "description": "Time frame. Default 'now'."
+          }
         },
-        "required": ["location"]
+        "required": [
+          "location"
+        ]
       }
     }
   },
@@ -36,9 +73,14 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "query": {"type": "string", "description": "Search query."}
+          "query": {
+            "type": "string",
+            "description": "Search query."
+          }
         },
-        "required": ["query"]
+        "required": [
+          "query"
+        ]
       }
     }
   },
@@ -50,9 +92,14 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "name": {"type": "string", "description": "Application name, e.g. 'Spotify', 'Visual Studio Code'."}
+          "name": {
+            "type": "string",
+            "description": "Application name, e.g. 'Spotify', 'Visual Studio Code'."
+          }
         },
-        "required": ["name"]
+        "required": [
+          "name"
+        ]
       }
     }
   },
@@ -64,10 +111,18 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "duration_seconds": {"type": "integer", "description": "Timer length in seconds."},
-          "label": {"type": "string", "description": "Optional short label, e.g. 'pasta'."}
+          "duration_seconds": {
+            "type": "integer",
+            "description": "Timer length in seconds."
+          },
+          "label": {
+            "type": "string",
+            "description": "Optional short label, e.g. 'pasta'."
+          }
         },
-        "required": ["duration_seconds"]
+        "required": [
+          "duration_seconds"
+        ]
       }
     }
   },
@@ -79,11 +134,32 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "action": {"type": "string", "enum": ["play", "pause", "next", "previous", "set_volume", "play_query"], "description": "What to do. Use play_query to play something specific."},
-          "query": {"type": "string", "description": "Artist, song, album or playlist for play_query."},
-          "volume": {"type": "integer", "minimum": 0, "maximum": 100, "description": "Volume percent for set_volume."}
+          "action": {
+            "type": "string",
+            "enum": [
+              "play",
+              "pause",
+              "next",
+              "previous",
+              "set_volume",
+              "play_query"
+            ],
+            "description": "What to do. Use play_query to play something specific."
+          },
+          "query": {
+            "type": "string",
+            "description": "Artist, song, album or playlist for play_query."
+          },
+          "volume": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Volume percent for set_volume."
+          }
         },
-        "required": ["action"]
+        "required": [
+          "action"
+        ]
       }
     }
   }

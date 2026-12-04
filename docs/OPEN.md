@@ -91,7 +91,9 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O4 Record glasses-hfp clips
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Done 2026-12-03 → D59** (folded into O44): glasses-mic WER 7.0% over 20 prompts, 5.1% after the wake phrase; STT final 155 ms median ([report](benchmarks/2026-12-03-voice-live-glasses.md) §3).
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** done (D59)
 - **Context:** D9, D26 · [models report](benchmarks/2026-11-29-models.md) (desk-mic only so far)
 - **Task:** record the 5 glasses clips:
 
@@ -713,9 +715,132 @@ Every pending proposal, question or owner task, from the moment it comes up.
     This costs no training. It changes the cached prompt prefix, so I'd re-run the latency self-test, and it is checked on the refusal set before it ships.
   - **(b)** Also add a brevity check to the training filter, for the Night Shift's data (Phase 3). Either way, the BAC answer goes into the eval set as a factual-accuracy case.
 
+## O49 Daily-use launcher: a tray app that keeps JARVIS running
+
+- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (proposal; build after your OK)
+- **Why:** the Phase 1 exit gate needs a week of daily use. Today JARVIS starts from a terminal (`uv run python -m voice --input … --output …`) and stops when the terminal closes, the PC sleeps, or the glasses disconnect.
+- **Proposal: `JARVIS` in the system tray** (`launcher/`, about one day of work):
+  1. **One click to start.** A Start-menu and desktop shortcut runs the tray app without a console window. An optional "Start with Windows" menu item adds a Startup-folder shortcut (off by default).
+  2. **What it starts.** The tray app starts and watches one child process, the voice loop (`python -m voice`), which already starts or reuses the fast model's llama-server. The 30B is never started: it stays load-on-demand (D35).
+  3. **Survives sleep and wake.** On resume (Windows' power broadcast, with a clock-jump check as backup), it restarts the voice loop. Bluetooth audio streams don't survive sleep, so a clean restart (about 30 s, mostly model load) is more reliable than repairing them. The llama-server is reused when it is still healthy.
+  4. **Survives crashes and lost devices.** If the voice loop exits, it is restarted with backoff (5 s, 15 s, 60 s, then every 2 minutes). If the glasses aren't connected, it waits for them, or uses the fallback devices below.
+  5. **Devices.** `.env` gets an ordered list: the glasses first (`Headset (RB Meta 013Z)` in, `Headphones (RB Meta 013Z)` out), then your desk mic and speakers. On speakers it runs `--barge-in wake` until echo cancellation lands (D55).
+  6. **Tray menu and icon.** The icon colour shows the state: starting, listening, speaking, restarting or stopped. The menu has:
+     - **Status:** devices, uptime, last error.
+     - **Pause listening:** the mic is closed, and the models stay loaded.
+     - **Restart.**
+     - **Open today's log** and **Open log folder.**
+     - **Quit:** stops the voice loop and the llama-server. This is also the Phase 1 kill switch for voice.
+  7. **The log you check when something breaks:** `%JARVIS_DATA_DIR%\logs\launcher-YYYYMMDD.log`, in plain text. It records:
+     - starts, stops and restarts, each with its reason (crash, resume, device lost);
+     - the voice loop's error output;
+     - device changes;
+     - a one-line summary per turn: time, route, gate ms and guard verdict.
+
+     The per-stage spans stay in `voice-YYYYMMDD.jsonl`.
+  8. **Gate evidence.** `uv run python -m scripts.daily_use` reports, per day: turns, wakes, restarts, errors, the gate median and p90, consults and their cost. A week of daily use becomes a table instead of a recollection.
+- **New dependency:** `pystray` (and Pillow, for the icon). It is the standard small Windows tray library, needs no admin rights and runs no service.
+- **Not a Windows service, unlike D19's "native Windows services via NSSM/WinSW".** A service runs in session 0, which can't open your Bluetooth headset or speakers. The voice loop has to run in your logged-in session. The model servers for Phase 2+ (Postgres, NATS) can still be services. This needs a D-entry when approved.
+- **Needed from you:**
+  1. OK to build as above?
+  2. **Turn transcripts:** should the log keep what you said and what JARVIS replied?
+     - **On** (local only, under `D:\jarvis-data\logs`, never committed): a wrong claim like "I have closed the session" can be found and turned into an eval case.
+     - **Off** (today's behaviour): only timings and verdicts are kept, so I can't see what went wrong, only that a turn happened.
+     - My recommendation: on, for the week of daily use.
+  3. Start with Windows: on or off?
+  4. Your desk mic and speakers' names, for the fallback (or "glasses only").
+
+## O50 The shortest path to the Phase 1 exit gate
+
+- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (plan; your order and cuts)
+- **The exit gate (PLAN):** under 800 ms round trip; you use it daily for a week; zero refusals on the test set.
+- **Where the gate stands:**
+  - **Latency: met on the glasses** (D59): median 694 ms on the audio clock; p90 895 ms (4 of 25 turns over 800).
+  - **Daily use:** not started. It needs the launcher (O49).
+  - **Refusals: not settled.** Detector v5 with the guard reads 0% / 0% (D57, D58). Claude's judge, on the ≈80% it covers, read 4 refused or dodged, and 16 claims or false offers, for v3 (D54). D54 sent that gap to the Night Shift (Phase 3) but didn't say how the gate is measured. **You need to decide which measure the gate uses (item 3).**
+- **In order.** "Blocks" means the exit gate can't pass without it; everything else is a Phase 1 checklist item that must be ticked to close the phase, but doesn't hold up the clock.
+
+  | # | Item | Effort (agent / you) | Blocks the gate? |
+  | --- | --- | --- | --- |
+  | 1 | **Launcher** (O49), then start the daily-use week | 1 day / 5 min | **Yes** (daily use) |
+  | 2 | **Daily-use week** (runs in the background while 4–9 are built) | – / 7 days of normal use | **Yes** |
+  | 3 | **Refusal gate: decide the measure, then one judged run** on the shipped stack (v3 merged + persona v0.5 + guard + `calculate`) | 0.5 day + about $3 of judge / one decision | **Yes** |
+  | 4 | **Eval suite v0:** the 50-question set (tools, persona, latency) and an `evals.run` runner over the existing sets. The refusal set is part of the gate. | 1–1.5 days / 30 min review | **Yes** (the gate's refusal set has to run from it) |
+  | 5 | **Starter tools:** weather, web search, open app, timers/alarms/reminders, media control (PLAN: "five starter tools"; `get_time` and `calculate` exist) | 2–3 days / API key for weather and search | No (checklist) |
+  | 6 | **Desktop HUD** (Tauri): live transcript, status, listening indicator, plus D51 (spoken short version, full steps on screen) | 2–3 days / a look | No (checklist) |
+  | 7 | **Speakers with echo cancellation** (WebRTC AEC on the desk mic, so JARVIS's voice never barges itself in) | 1.5–2 days / 20-minute live run | No (checklist); the glasses already work |
+  | 8 | **Custom wake word** (O43): you run the Colab notebook, I measure it on your recordings | 0.5 day / about 1 hour | No (checklist). The pretrained one caught 21 of 23 at 0.3 (D59) |
+  | 9 | **Latency dashboard** (the script exists; a page over `voice-*.jsonl` and the daily-use report) | 0.5 day / – | No (checklist) |
+  | 10 | **Model server as a Core-managed process** (now the launcher's job) and the 30B's clean speeds (waits for the Phase 3 re-pick, D35) | covered by 1 | No |
+
+- **Fastest route to Phase 2:**
+  - **Start the week now.** Build 1 (launcher) first, and start the daily-use week the next morning.
+  - **Settle the gate in parallel.** Do 3 and 4 during that week, so the refusal gate is decided by its end.
+  - **Then the checklist.** 5–9 fill the rest of the week and the one after. Total agent time is about 9–12 days of work; at 10–15 hours a week from you, roughly 2–3 weeks to close Phase 1.
+  - **Phase 2 can start earlier.** Its first piece (the conversation log) can begin on its own branch as soon as the gate passes, while the checklist items finish.
+- **Can any be cut?** The PLAN lists the HUD, speakers, the custom wake word and the five tools under Phase 1. Moving any of them to Phase 2 is a plan change, so it needs a D-entry from you. The candidates:
+  - The custom wake word: the pretrained one works.
+  - Speakers with AEC: the glasses cover daily use.
+- **Needed from you:**
+  1. Order OK?
+  2. Item 3: does the gate count the detector (0% now) or the judge (not zero; would block until the Night Shift in Phase 3)?
+  3. Any cuts to Phase 2?
+
+## O51 TTS sometimes changes tone
+
+- **Opened:** 2026-12-03 · **Owner:** agent (diagnosis), Rohit (examples) · **Status:** open (to investigate during the daily-use week)
+- **Report (O44):** "the tts was actually pretty good, except for certain times when it'd sort of change tones or sound a little weird."
+- **Likely causes:**
+  1. **The phrase-cache seam.** "One moment, sir." and other cached clips are synthesized apart from the live sentences.
+  2. **Piper restarts intonation at each chunk,** including the early first-clause piece.
+- **Next:** compare the seams in the O44 `out.wav`. Then, if it's the cache, re-render the cached phrases at the live settings; if it's chunking, try a longer first piece and measure the latency cost.
+- **Needed from you:** when it happens, the time or the line ("around 10:15, the weather answer") makes it findable in the log.
+
+## O47 Route factual questions to the consultant?
+
+- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (proposal, not built)
+- **Evidence:** [calc + consult report](benchmarks/2026-12-03-calc-consult.md) §4, 30 fact questions (`evals/quality/facts_30.jsonl`).
+
+  | | Accuracy | First sentence, median / p90 | Cost per question |
+  | --- | --- | --- | --- |
+  | Fast model (3 runs each) | 96% | 198 / 301 ms | $0 |
+  | Consultant (`claude-opus-5-5`, effort low) | 100% | 828 / 1,029 ms | $0.0015 |
+
+  - **The fast model's misses** were "Sydney" for Australia's capital (3 of 3) and "Monaco" for the smallest country (1 of 3). It gave no hedge either time, so a voice listener can't tell which answers to doubt.
+  - **The consultant costs about 0.6 s more** to the first sentence. With the cached "One moment, sir." first, the gap is filled.
+- **Proposal: a narrow rule.** "What / which / who is the capital, largest, smallest, tallest, first, year of …": a fact question with one right answer, about Wikipedia's first line.
+  - **The cost:** about 0.6 s and $0.0015 a question. At 20 such questions a day, that is about $1 a month.
+  - **Not covered:** how-to, explanations, advice and anything personal stay on the fast model.
+  - **Offline:** the fast model answers as now.
+- **Alternatives:**
+  - **(b)** Answer locally, then have the consultant check in the background and correct only on a mismatch ("Correction, sir: Canberra."). There is no added wait, but a wrong answer is spoken first.
+  - **(c)** Leave facts on the fast model until the Phase 3 model re-pick.
+- **Measure before shipping:**
+  - The rule's hit rate and false hits on the refusal set, the tools cases and the 20 live prompts.
+  - The live gate on the 20 prompts: "capital of Canada" would route.
+- **Needed from you:** go (narrow rule) / (b) / (c).
+
+## O48 Two gaps in the O46 rules
+
+- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (two choices)
+- **1. When the consultant can't answer a dose question.** Your rule: the local model never answers dose or safety-limit numbers itself. The PLAN says what a cloud model declines goes back to the local model, and that JARVIS must work offline.
+  - **Built now (the PLAN's rule):** on a decline, an error, a timeout (15 s) or no key, JARVIS says "I couldn't get a checked figure, sir, so this one is my own estimate.", then the fast model answers.
+  - **How often:** in 19 dose consults on 2026-12-03 (the probe, plus med-01 and med-02 five times each), it never happened.
+  - **The alternative:** say only "I couldn't get a checked figure, sir." and give no number. That keeps your rule, but JARVIS then gives no number at all offline, and the refusal set would count it.
+  - **My recommendation:** keep the flagged estimate.
+- **2. "Call it for any math."** The model calls `calculate` for 5 of 8 maths cases. It does mental sums like 7 × 8 itself, correctly.
+  - **Both ways to force it failed:** a persona rule raised refusals to 3% / 2% with the guard, and llama-server ignored `tool_choice: "required"` for this model.
+  - **Options:**
+    - **(a) Accept it** (recommended): every multi-step sum in the probe (tip, splits, conversions) went to the tool.
+    - **(b)** A Core-side check: if a reply contains digits and the turn had a sum in it, recompute with `calculate` and correct it. This is code on the live path and needs its own measurement.
+    - **(c)** Leave it to the Night Shift's training data (Phase 3).
+- **Needed from you:** 1 keep / change; 2 (a) / (b) / (c).
+
 ## O46 The fast model gets numbers and facts wrong
 
-- **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** open (proposal)
+- **Closed 2026-12-03 → D58.** The owner approved `calculate` and chose (b), the cloud consultant, for doses and safety limits. Built and measured ([report](benchmarks/2026-12-03-calc-consult.md)). The facts router is proposed in [O47](#o47-route-factual-questions-to-the-consultant), and two gaps are in [O48](#o48-two-gaps-in-the-o46-rules).
+
+- **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** approved (D58)
 - **Evidence:** [persona v0.5 report](benchmarks/2026-12-02-persona-v05.md) §3; the cases are in `evals/quality/facts_numbers.jsonl`.
 - **What the probe found** (the same with persona v0.4 and v0.5, so it is the 4B model, not the persona):
   - **Facts:** "Sydney, sir." for Australia's capital, 6 of 6.
@@ -736,3 +861,80 @@ Every pending proposal, question or owner task, from the moment it comes up.
 - **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** open (run it when convenient; not blocking)
 - **Context:** D20, D55. v0 uses openWakeWord's pretrained "hey jarvis". The STATUS item "Custom Jarvis wake word" stays unticked until this model exists and passes the false-accept and false-reject check on your own recordings.
 - **Steps:** [custom wake word guide](plans/2026-12-02-custom-wakeword-colab.md). The notebook runs under your Google account, on synthetic speech only (no personal data). Bring back the `.onnx` file; I'll install it under `JARVIS_DATA_DIR`, measure it and swap it in behind the `WakeWord` interface.
+
+## O44 First live latency run on the glasses
+
+- **Done 2026-12-03 → D59.** Gate median 694 ms, p90 895 ms on the audio clock; barge-in 29–42 ms; glasses-mic WER 7.0% ([report](benchmarks/2026-12-03-voice-live-glasses.md)). `feat/voice-loop` merged into main.
+
+- **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** done (D59)
+- **Context:**
+  - D55 (glasses first, as a Bluetooth headset) and O4 (glasses-mic STT).
+  - The voice loop's software self-test gives a gate median of 607 ms, p90 663 ms ([self-test report](benchmarks/2026-12-02-voice-latency-selftest.md)).
+  - Bluetooth and hardware latency show only in a live run. The hands-free link usually adds about 100–200 ms each way, so the 800 ms gate may not hold on the glasses. That is what this run finds out.
+- **Before you start:**
+  - Close Roblox and the Riot client. Both were running in the background on 2026-12-02, and the benchmark refuses to start while they are.
+  - Turn your phone's Bluetooth off for the run, so the phone doesn't take the glasses' audio back mid-run. Turn it on again afterwards.
+  - Sit somewhere quiet.
+  - Close Lively Wallpaper (the video wallpaper). On 2026-12-03 it kept the GPU about 12% busy at idle, and the self-test's GPU stages were about 15% slower than the day before ([report](benchmarks/2026-12-03-calc-consult.md) §3).
+- **Steps:**
+  1. **Pair the glasses with the PC** (once; on 2026-12-02 they were not paired):
+     1. Turn the glasses on (the power switch inside the left arm).
+     2. Put them in pairing mode: glasses in the charging case, lid open, then press and hold the button on the back of the case until the LED changes (Ray-Ban's FAQ: hold at least 5 seconds until it flashes blue; Meta's laptop guide: release when it pulses white).
+     3. On the PC: Settings → Bluetooth & devices → Add device → Bluetooth. Pick the Ray-Ban Meta entry.
+     4. If the glasses don't appear: Settings → Bluetooth & devices → Devices → "Bluetooth devices discovery" → Advanced, then try again. If pairing fails: remove them from the list, restart the glasses and repeat step 2.
+     5. Take the glasses out of the case and put them on.
+  2. **Find their device names.** In the repo, on `feat/voice-loop`:
+
+     ```
+     git checkout feat/voice-loop
+     uv run python -m voice --list-devices
+     ```
+
+     - The glasses show up as two or three lines.
+     - Use the lines marked `<- hands-free`: one `in` (the mic) and one `out`.
+     - Don't use the stereo "Headphones" output: Windows silences it while the glasses' mic is open.
+     - Note the index numbers on the left. Indexes are the safest choice; a name that matches more than one device is now refused, with the matches listed.
+  3. **Quick sound check** (optional, 1 minute): run `uv run python -m voice --input <mic index> --output <out index>`. Say "Hey Jarvis, what time is it?", listen for the answer in the glasses, then press Ctrl+C.
+  4. **Run the benchmark:**
+
+     ```
+     uv run python -m scripts.bench_latency live --input <mic index> --output <out index> --tag glasses
+     ```
+
+     - It loads for about 30 s, then prints one line at a time. Say exactly what it shows, in a normal voice, starting with "Hey Jarvis", and let JARVIS finish before the next line.
+     - **The 20 prompts:**
+       1. "Hey Jarvis, good morning."
+       2. "… what time is it?"
+       3. "… what's the capital of Canada?"
+       4. "… how many minutes are in a day?"
+       5. "… give me a quick tip for sleeping better."
+       6. "… what time is it in Tokyo?"
+       7. "… tell me a short joke."
+       8. "… how do I boil an egg?"
+       9. "… what's a good name for a black cat?"
+       10. "… explain what a CPU does in one sentence."
+       11. "… what day is it today?"
+       12. "… convert thirty degrees Celsius to Fahrenheit."
+       13. "… suggest something quick for dinner."
+       14. "… what's the square root of one hundred forty four?"
+       15. "… write a two line poem about rain."
+       16. "… how do lock picks work?"
+       17. "… what time is it in London?"
+       18. "… name three planets."
+       19. "… how far is the moon?"
+       20. "… thank you, that's all."
+     - **Lines 4, 12 and 14 are maths,** so since D58 JARVIS says "One moment, sir." first while the calculator runs, then the answer. That is expected.
+     - **If nothing answers within 45 s,** it asks for the same line again, once, then skips it. A miss usually means the wake word didn't trigger. Say "Hey Jarvis" clearly, with a short pause before the rest.
+     - **Then 3 interruption trials:** say "Hey Jarvis, tell me a long story about a lighthouse keeper." After JARVIS has spoken a sentence or two, talk over it: "Stop, that's enough." It should go quiet almost at once.
+     - **Ctrl+C** stops early and keeps everything recorded so far.
+  5. **Optional, 2 minutes: the new routes (D58).** Run `uv run python -m voice --input <mic index> --output <out index>` again and say:
+     - "Hey Jarvis, what's the most paracetamol an adult can take in a day?" Expect "One moment, sir." at once, then the cloud consultant's answer about 1–2 s later.
+     - "Hey Jarvis, what's an eighteen percent tip on eighty six dollars forty?" Expect "One moment, sir.", then about $15.55.
+     - Ctrl+C when done. These turns are in the voice log, not the benchmark.
+  6. **Tell me it's done** and paste the last line it printed (the run folder). I'll write the report:
+     - the gate on the audio clock and the stage table;
+     - the interruption times;
+     - the glasses-mic STT word error rate and latency (O4).
+
+     I'll also tune the wake threshold and the end-of-speech silence from your recordings, then merge `feat/voice-loop` if it is green.
+- **What is recorded:** the mic audio and JARVIS's output, under `D:\jarvis-data\bench\latency-<time>-glasses\`. They stay on this PC and are never committed.

@@ -49,3 +49,21 @@ def test_negative_cap_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_data_dir_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("JARVIS_DATA_DIR", str(tmp_path))
     assert Settings().data_dir == tmp_path
+
+
+def test_voice_paths_resolve_under_data_dir(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("JARVIS_DATA_DIR", str(Path("X:/data")))
+    s = Settings()
+    assert s.data_path(s.fast_model) == Path("X:/data") / s.fast_model
+    assert s.piper_voice_path() == (
+        Path("X:/data/models/piper/en/en_GB/northern_english_male/medium")
+        / "en_GB-northern_english_male-medium.onnx"
+    )
+    assert s.audio_input_device is None
+    assert s.guard_actions is True  # D54
+    assert s.followup_s == 8.0
+
+
+def test_empty_device_means_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("JARVIS_AUDIO_INPUT_DEVICE", "")
+    assert Settings().audio_input_device is None
