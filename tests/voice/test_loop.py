@@ -99,7 +99,7 @@ def make(
     stt: FakeSTT,
     *,
     speak_s: float = 0.0,
-    barge_in: Literal["any", "wake"] = "any",
+    barge_in: Literal["any", "wake", "off"] = "any",
     followup_s: float = 8.0,
 ):  # type: ignore[no-untyped-def]
     vad, wake, sink = ScriptVAD(), ScriptWake(), Sink()
