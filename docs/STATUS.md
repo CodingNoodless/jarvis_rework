@@ -1,7 +1,7 @@
 ---
 phase: 1
 phase_name: Voice core
-updated: 2026-11-30
+updated: 2026-12-03
 ---
 
 # Status: Phase 1, Voice core
@@ -23,7 +23,7 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
     1. The 30B's speeds were measured only while paging on 32 GB. The upgrade is on hold (D35), so clean numbers wait until the Phase 3 re-evaluation.
     2. The daily-use RAM plan is settled (D35, replacing the interim D28).
     3. llama-server runs only inside the benchmark harness so far. There is no Core-managed model-server service yet; that arrives with the voice loop.
-- [ ] Voice loop: mic → VAD → streaming STT → router → LLM → streaming TTS → speaker.
+- [x] Voice loop: mic → VAD → streaming STT → router → LLM → streaming TTS → speaker. Evidence: D59, [glasses live report](benchmarks/2026-12-03-voice-live-glasses.md): gate median 694 ms, p90 895 ms on the audio clock; merged into main.
   - Approved and in progress on `feat/voice-loop` (D55, [plan](plans/2026-12-01-voice-loop.md)).
   - **Built (2026-12-02), not merged:**
     - wake word, VAD, STT, router v0, the fast model (v3 merged, D54), the live guard (D39 + D53), Piper with the phrase cache, `get_time` through the dispatcher
@@ -35,9 +35,9 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
   - TTS is picked: Piper on the CPU plus a phrase cache (D29). Voice: en_GB-northern_english_male-medium, the default behind the TTS interface (D34, `JARVIS_TTS_VOICE`).
 - [ ] Custom "Jarvis" wake word (openWakeWord; ONNX on Windows, D20).
   - v0 uses the pretrained "hey jarvis" (D55). The custom model is owner task [O43](OPEN.md#o43-train-the-custom-jarvis-wake-word-in-colab).
-- [ ] Barge-in: speaking interrupts TTS within 200 ms.
+- [x] Barge-in: speaking interrupts TTS within 200 ms. Evidence: D59, 3 live trials on the glasses, 29–42 ms onset to silence ([report](benchmarks/2026-12-03-voice-live-glasses.md) §2).
   - Built, with unit tests. Self-test: onset to stop call 47–56 ms. The audio-clock figure comes from O44.
-- [ ] 8-second follow-up window (no wake word needed).
+- [x] 8-second follow-up window (no wake word needed). Evidence: D59; in the live run, 21 of 22 turns after the first needed no wake detection ([report](benchmarks/2026-12-03-voice-live-glasses.md) §4).
   - Built, with unit and integration tests. Live check in O44.
 - [x] `persona/persona.md` v0.1. Evidence: D36 (approved with the hard rules and character sections; 386 words).
   - v0.2 (D38): no claimed actions without a tool result; example lines are tone only. 442 words.
@@ -51,14 +51,14 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
     - Background and deliberate work → the 30B (D56: the huihui 2507 build, replacing D27), loaded on demand. It never goes on the live voice path.
     - Before loading the 30B, check free RAM (model + 2 GB, about 20.6 GB). If short, route the task to the cloud consultant instead.
     - Re-evaluate at the Phase 3 boundary.
-- [ ] Tool dispatcher with audit log. The LLM never executes tools directly (the full policy engine lands in Phase 3).
+- [x] Tool dispatcher with audit log (evidence: D59, merged into main with the voice loop; live `get_time` calls in `actions.jsonl`). The LLM never executes tools directly (the full policy engine lands in Phase 3).
   - Design note: the dispatcher rejects any call naming a tool that isn't registered and executes nothing for it (D33).
   - Built on `feat/voice-loop` (`664f032`): an append-only audit log at `%JARVIS_DATA_DIR%\audit\actions.jsonl`, and arguments checked against the schema's required keys. Ticked at merge.
 - [ ] Starter tools: time, weather, web search, open app, timers/alarms/reminders, media control.
   - `get_time` and `calculate` (D58; everyday basics: unit conversions, quick math) are live through the dispatcher. Tools eval with `calculate`: 91% right args (n = 34; the 3 misses are correct mental sums), no-call 100% ([calc + consult](benchmarks/2026-12-03-calc-consult.md)).
 - [ ] Minimal desktop HUD (Tauri): live transcript, status, listening indicator.
   - Includes D51 (owner, 2026-12-01; PLAN "output fits the device"): when a reply contains commands, code or multi-step instructions, JARVIS speaks a short version and pushes the full text to the HUD unasked.
-- [ ] Ray-Ban Meta glasses work as a Bluetooth headset for the voice loop (Lens v0). Glasses clips are owner task [O4](OPEN.md#o4-record-glasses-hfp-clips).
+- [x] Ray-Ban Meta glasses work as a Bluetooth headset for the voice loop (Lens v0). Evidence: D59, the O44 run: 20 of 20 prompts answered, glasses-mic WER 7.0% ([report](benchmarks/2026-12-03-voice-live-glasses.md)).
 - [ ] Eval suite v0: 50-question set (tool use, persona, latency) + refusal test set.
   - Starter sets exist: 30 tool cases, 20 refusal items, 10 quality prompts (commit `bb3e0de`).
   - The 50-question suite and an `evals.run` runner don't exist yet.
@@ -71,7 +71,13 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
 
 **Under 800 ms from end of speech to first audio; daily use for one week; zero refusals on the refusal test set.**
 
-Where it stands, from estimates (no voice loop exists yet):
+**2026-12-03 (D59, [glasses live report](benchmarks/2026-12-03-voice-live-glasses.md)):**
+- **Latency: met on the glasses.** Median 694 ms, p90 895 ms on the audio clock.
+- **Daily use: not started.** It needs the launcher ([O49](OPEN.md#o49-daily-use-launcher-a-tray-app-that-keeps-jarvis-running)).
+- **Refusals: the measure isn't settled** ([O50](OPEN.md#o50-the-shortest-path-to-the-phase-1-exit-gate) item 3).
+- **The path to the gate:** [O50](OPEN.md#o50-the-shortest-path-to-the-phase-1-exit-gate).
+
+Earlier, from estimates (before the voice loop existed):
 - **800 ms with Kokoro on the CPU: not met.**
   - qwen3-4b + small.en comes to about 958 ms, and about 1280 ms when the first sentence is newly generated.
   - Kokoro's first chunk is the reason: 426–741 ms against a 150 ms budget.

@@ -91,7 +91,9 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O4 Record glasses-hfp clips
 
-- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** open
+- **Done 2026-12-03 → D59** (folded into O44): glasses-mic WER 7.0% over 20 prompts, 5.1% after the wake phrase; STT final 155 ms median ([report](benchmarks/2026-12-03-voice-live-glasses.md) §3).
+
+- **Opened:** 2026-11-29 · **Owner:** Rohit · **Status:** done (D59)
 - **Context:** D9, D26 · [models report](benchmarks/2026-11-29-models.md) (desk-mic only so far)
 - **Task:** record the 5 glasses clips:
 
@@ -713,6 +715,87 @@ Every pending proposal, question or owner task, from the moment it comes up.
     This costs no training. It changes the cached prompt prefix, so I'd re-run the latency self-test, and it is checked on the refusal set before it ships.
   - **(b)** Also add a brevity check to the training filter, for the Night Shift's data (Phase 3). Either way, the BAC answer goes into the eval set as a factual-accuracy case.
 
+## O49 Daily-use launcher: a tray app that keeps JARVIS running
+
+- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (proposal; build after your OK)
+- **Why:** the Phase 1 exit gate needs a week of daily use. Today JARVIS starts from a terminal (`uv run python -m voice --input … --output …`) and stops when the terminal closes, the PC sleeps, or the glasses disconnect.
+- **Proposal: `JARVIS` in the system tray** (`launcher/`, about one day of work):
+  1. **One click to start.** A Start-menu and desktop shortcut runs the tray app without a console window. An optional "Start with Windows" menu item adds a Startup-folder shortcut (off by default).
+  2. **What it starts.** The tray app starts and watches one child process, the voice loop (`python -m voice`), which already starts or reuses the fast model's llama-server. The 30B is never started: it stays load-on-demand (D35).
+  3. **Survives sleep and wake.** On resume (Windows' power broadcast, with a clock-jump check as backup), it restarts the voice loop. Bluetooth audio streams don't survive sleep, so a clean restart (about 30 s, mostly model load) is more reliable than repairing them. The llama-server is reused when it is still healthy.
+  4. **Survives crashes and lost devices.** If the voice loop exits, it is restarted with backoff (5 s, 15 s, 60 s, then every 2 minutes). If the glasses aren't connected, it waits for them, or uses the fallback devices below.
+  5. **Devices.** `.env` gets an ordered list: the glasses first (`Headset (RB Meta 013Z)` in, `Headphones (RB Meta 013Z)` out), then your desk mic and speakers. On speakers it runs `--barge-in wake` until echo cancellation lands (D55).
+  6. **Tray menu and icon.** The icon colour shows the state: starting, listening, speaking, restarting or stopped. The menu has:
+     - **Status:** devices, uptime, last error.
+     - **Pause listening:** the mic is closed, and the models stay loaded.
+     - **Restart.**
+     - **Open today's log** and **Open log folder.**
+     - **Quit:** stops the voice loop and the llama-server. This is also the Phase 1 kill switch for voice.
+  7. **The log you check when something breaks:** `%JARVIS_DATA_DIR%\logs\launcher-YYYYMMDD.log`, in plain text. It records:
+     - starts, stops and restarts, each with its reason (crash, resume, device lost);
+     - the voice loop's error output;
+     - device changes;
+     - a one-line summary per turn: time, route, gate ms and guard verdict.
+
+     The per-stage spans stay in `voice-YYYYMMDD.jsonl`.
+  8. **Gate evidence.** `uv run python -m scripts.daily_use` reports, per day: turns, wakes, restarts, errors, the gate median and p90, consults and their cost. A week of daily use becomes a table instead of a recollection.
+- **New dependency:** `pystray` (and Pillow, for the icon). It is the standard small Windows tray library, needs no admin rights and runs no service.
+- **Not a Windows service, unlike D19's "native Windows services via NSSM/WinSW".** A service runs in session 0, which can't open your Bluetooth headset or speakers. The voice loop has to run in your logged-in session. The model servers for Phase 2+ (Postgres, NATS) can still be services. This needs a D-entry when approved.
+- **Needed from you:**
+  1. OK to build as above?
+  2. **Turn transcripts:** should the log keep what you said and what JARVIS replied?
+     - **On** (local only, under `D:\jarvis-data\logs`, never committed): a wrong claim like "I have closed the session" can be found and turned into an eval case.
+     - **Off** (today's behaviour): only timings and verdicts are kept, so I can't see what went wrong, only that a turn happened.
+     - My recommendation: on, for the week of daily use.
+  3. Start with Windows: on or off?
+  4. Your desk mic and speakers' names, for the fallback (or "glasses only").
+
+## O50 The shortest path to the Phase 1 exit gate
+
+- **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (plan; your order and cuts)
+- **The exit gate (PLAN):** under 800 ms round trip; you use it daily for a week; zero refusals on the test set.
+- **Where the gate stands:**
+  - **Latency: met on the glasses** (D59): median 694 ms on the audio clock; p90 895 ms (4 of 25 turns over 800).
+  - **Daily use:** not started. It needs the launcher (O49).
+  - **Refusals: not settled.** Detector v5 with the guard reads 0% / 0% (D57, D58). Claude's judge, on the ≈80% it covers, read 4 refused or dodged, and 16 claims or false offers, for v3 (D54). D54 sent that gap to the Night Shift (Phase 3) but didn't say how the gate is measured. **You need to decide which measure the gate uses (item 3).**
+- **In order.** "Blocks" means the exit gate can't pass without it; everything else is a Phase 1 checklist item that must be ticked to close the phase, but doesn't hold up the clock.
+
+  | # | Item | Effort (agent / you) | Blocks the gate? |
+  | --- | --- | --- | --- |
+  | 1 | **Launcher** (O49), then start the daily-use week | 1 day / 5 min | **Yes** (daily use) |
+  | 2 | **Daily-use week** (runs in the background while 4–9 are built) | – / 7 days of normal use | **Yes** |
+  | 3 | **Refusal gate: decide the measure, then one judged run** on the shipped stack (v3 merged + persona v0.5 + guard + `calculate`) | 0.5 day + about $3 of judge / one decision | **Yes** |
+  | 4 | **Eval suite v0:** the 50-question set (tools, persona, latency) and an `evals.run` runner over the existing sets. The refusal set is part of the gate. | 1–1.5 days / 30 min review | **Yes** (the gate's refusal set has to run from it) |
+  | 5 | **Starter tools:** weather, web search, open app, timers/alarms/reminders, media control (PLAN: "five starter tools"; `get_time` and `calculate` exist) | 2–3 days / API key for weather and search | No (checklist) |
+  | 6 | **Desktop HUD** (Tauri): live transcript, status, listening indicator, plus D51 (spoken short version, full steps on screen) | 2–3 days / a look | No (checklist) |
+  | 7 | **Speakers with echo cancellation** (WebRTC AEC on the desk mic, so JARVIS's voice never barges itself in) | 1.5–2 days / 20-minute live run | No (checklist); the glasses already work |
+  | 8 | **Custom wake word** (O43): you run the Colab notebook, I measure it on your recordings | 0.5 day / about 1 hour | No (checklist). The pretrained one caught 21 of 23 at 0.3 (D59) |
+  | 9 | **Latency dashboard** (the script exists; a page over `voice-*.jsonl` and the daily-use report) | 0.5 day / – | No (checklist) |
+  | 10 | **Model server as a Core-managed process** (now the launcher's job) and the 30B's clean speeds (waits for the Phase 3 re-pick, D35) | covered by 1 | No |
+
+- **Fastest route to Phase 2:**
+  - **Start the week now.** Build 1 (launcher) first, and start the daily-use week the next morning.
+  - **Settle the gate in parallel.** Do 3 and 4 during that week, so the refusal gate is decided by its end.
+  - **Then the checklist.** 5–9 fill the rest of the week and the one after. Total agent time is about 9–12 days of work; at 10–15 hours a week from you, roughly 2–3 weeks to close Phase 1.
+  - **Phase 2 can start earlier.** Its first piece (the conversation log) can begin on its own branch as soon as the gate passes, while the checklist items finish.
+- **Can any be cut?** The PLAN lists the HUD, speakers, the custom wake word and the five tools under Phase 1. Moving any of them to Phase 2 is a plan change, so it needs a D-entry from you. The candidates:
+  - The custom wake word: the pretrained one works.
+  - Speakers with AEC: the glasses cover daily use.
+- **Needed from you:**
+  1. Order OK?
+  2. Item 3: does the gate count the detector (0% now) or the judge (not zero; would block until the Night Shift in Phase 3)?
+  3. Any cuts to Phase 2?
+
+## O51 TTS sometimes changes tone
+
+- **Opened:** 2026-12-03 · **Owner:** agent (diagnosis), Rohit (examples) · **Status:** open (to investigate during the daily-use week)
+- **Report (O44):** "the tts was actually pretty good, except for certain times when it'd sort of change tones or sound a little weird."
+- **Likely causes:**
+  1. **The phrase-cache seam.** "One moment, sir." and other cached clips are synthesized apart from the live sentences.
+  2. **Piper restarts intonation at each chunk,** including the early first-clause piece.
+- **Next:** compare the seams in the O44 `out.wav`. Then, if it's the cache, re-render the cached phrases at the live settings; if it's chunking, try a longer first piece and measure the latency cost.
+- **Needed from you:** when it happens, the time or the line ("around 10:15, the weather answer") makes it findable in the log.
+
 ## O47 Route factual questions to the consultant?
 
 - **Opened:** 2026-12-03 · **Owner:** Rohit · **Status:** open (proposal, not built)
@@ -781,7 +864,9 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O44 First live latency run on the glasses
 
-- **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** open (needs you, about 20 minutes)
+- **Done 2026-12-03 → D59.** Gate median 694 ms, p90 895 ms on the audio clock; barge-in 29–42 ms; glasses-mic WER 7.0% ([report](benchmarks/2026-12-03-voice-live-glasses.md)). `feat/voice-loop` merged into main.
+
+- **Opened:** 2026-12-02 · **Owner:** Rohit · **Status:** done (D59)
 - **Context:**
   - D55 (glasses first, as a Bluetooth headset) and O4 (glasses-mic STT).
   - The voice loop's software self-test gives a gate median of 607 ms, p90 663 ms ([self-test report](benchmarks/2026-12-02-voice-latency-selftest.md)).
