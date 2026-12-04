@@ -266,3 +266,77 @@ async def test_resumed_speech_before_reply_audio_is_merged() -> None:
     await settle(loop)
     assert turns.got[-1] == "set a timer for ten minutes"
     await loop._cancel_turn()
+
+
+def with_announcer(loop: VoiceLoop, lines: list[list[str]]) -> list[str]:
+    """Feed due lines to the loop; returns what it announced."""
+    said: list[str] = []
+
+    def pending() -> list[str]:
+        return lines.pop(0) if lines else []
+
+    async def announce(text: str) -> None:
+        said.append(text)
+        await asyncio.sleep(0.05)
+
+    loop.pending, loop.announce = pending, announce
+    loop.cfg.announce_gap_ms = 0.0
+    return said
+
+
+async def test_a_due_timer_is_spoken_when_idle_then_follow_up() -> None:
+    loop, *_ = make(FakeSTT())
+    said = with_announcer(loop, [["Your pasta timer is done, sir."]])
+    await frame(loop)
+    await settle(loop)
+    assert said == ["Your pasta timer is done, sir."]
+    assert loop.state is State.FOLLOW_UP
+
+
+async def test_a_due_timer_waits_for_a_gap() -> None:
+    loop, vad, wake, _, _ = make(FakeSTT("Hey Jarvis, tell me a story."), speak_s=0.2)
+    lines = [["Your tea timer is done, sir."]]
+    said = with_announcer(loop, lines)
+    loop.pending = None  # nothing due while the user talks
+    await frame(loop, vad, S)  # the user is speaking
+    loop.pending = lambda: lines.pop(0) if lines else []
+    await frame(loop)
+    assert said == []  # mid-speech: wait
+    await frame(loop, wake=wake)
+    await frame(loop, vad, E)
+    await frame(loop)
+    assert said == []  # a reply is running: wait
+    await settle(loop)
+    await frame(loop)
+    await settle(loop)
+    assert said == ["Your tea timer is done, sir."]
+
+
+async def test_quiet_gap_is_required() -> None:
+    loop, vad, *_ = make(FakeSTT())
+    said = with_announcer(loop, [["Your timer is done, sir."]])
+    loop.cfg.announce_gap_ms = 60_000.0
+    await frame(loop, vad, S)
+    await frame(loop, vad, E)
+    await frame(loop)
+    assert said == []  # someone spoke a moment ago
+
+
+async def test_barge_in_cancels_an_announcement() -> None:
+    loop, vad, *_ = make(FakeSTT("Hey Jarvis, thanks."))
+    said: list[str] = []
+    started = asyncio.Event()
+
+    async def announce(text: str) -> None:
+        said.append(text)
+        started.set()
+        await asyncio.sleep(5)
+
+    lines = [["Your timer is done, sir."]]
+    loop.pending, loop.announce = (lambda: lines.pop(0) if lines else []), announce
+    loop.cfg.announce_gap_ms = 0.0
+    await frame(loop)
+    await started.wait()
+    assert loop.busy
+    await frame(loop, vad, S)  # the user talks over it
+    assert not loop.busy or loop.task is None or loop.task.cancelled()

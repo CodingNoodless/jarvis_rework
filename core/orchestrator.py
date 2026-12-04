@@ -201,6 +201,27 @@ class Orchestrator:
             self._warm = asyncio.create_task(self._rewarm())
         return res
 
+    async def announce(self, text: str) -> None:
+        """Speak an unprompted line (a timer, alarm or reminder, D65). The voice loop calls it in
+        a gap and cancels it on barge-in. Logged to the transcript; not added to the history."""
+        if self._warm is not None and not self._warm.done():
+            self._warm.cancel()
+        self.sink.begin()
+        out = self._active = SpeechOut(self.tts, self.sink, self.telemetry, self.cached)
+        self._outs = [out]
+        if self.transcript_sink is not None:
+            with contextlib.suppress(Exception):
+                at = self.clock().isoformat(timespec="seconds")
+                self.transcript_sink({"kind": "announce", "v": 1, "text": text, "at": at})
+        try:
+            out.say(text)
+            out.release()
+            await out.synthesized()
+            await self.sink.drain()
+        except asyncio.CancelledError:
+            await self._stop_audio()
+            raise
+
     async def _flag_turn(
         self, res: TurnResult, flag: Flag, speech_end_ms: float | None
     ) -> TurnResult:
