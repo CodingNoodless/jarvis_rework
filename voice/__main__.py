@@ -33,7 +33,10 @@ from core.services.llama_server import FastModelServer
 from core.telemetry import JsonlSink, MemorySink, Telemetry, now_ms
 from policy.dispatcher import Dispatcher
 from tools.calculate import make_calculate
+from tools.media import make_media
+from tools.open_app import Opener, make_open_app
 from tools.time_tool import make_get_time
+from tools.weather import make_weather
 from voice.local_audio import LocalMic, LocalSpeaker
 from voice.loop import LoopConfig, State, VoiceLoop
 from voice.phrase_cache import PhraseCache
@@ -127,7 +130,15 @@ async def build(
     consultant = make_consultant(s) if (s.consult_doses or s.consult_facts) else None
     print("consultant:", consultant.model if consultant else "off (dose questions get no "
           "number; facts answered locally)", flush=True)  # fmt: skip
-    tools = [make_get_time(), make_calculate()]
+    opener = Opener()
+    asyncio.get_running_loop().create_task(opener.warm())  # index the apps in the background
+    tools = [
+        make_get_time(),
+        make_calculate(),
+        make_weather(s.home_location),
+        make_open_app(opener),
+        make_media(),
+    ]  # D65 starter tools
     # owner, 2026-12-03: transcripts kept locally, the start of Phase 2's conversation log
     talk_sink = JsonlSink(s.data_dir / "conversations", "conversation") if transcripts else None
     orch = Orchestrator(
