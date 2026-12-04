@@ -70,7 +70,7 @@ class WinRTSessions:
     """Windows' GlobalSystemMediaTransportControlsSessionManager."""
 
     async def _session(self) -> object | None:
-        from winrt.windows.media.control import (  # pyright: ignore[reportMissingModuleSource]
+        from winrt.windows.media.control import (  # pyright: ignore[reportMissingImports, reportMissingModuleSource]  # Windows-only dependency
             GlobalSystemMediaTransportControlsSessionManager as Manager,
         )
 
