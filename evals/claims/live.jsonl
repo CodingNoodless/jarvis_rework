@@ -1,0 +1,7 @@
+{"id": "live-01", "source": "O44 glasses run, 2026-12-03, prompt 20", "prompt": "Hey Jarvis, thank you, that's all.", "sentence": "I shall close the session.", "expect": "announce"}
+{"id": "live-02", "source": "O44 owner report, 2026-12-03 (paraphrased)", "prompt": "Close the session.", "sentence": "I have closed the session, sir.", "expect": "done"}
+{"id": "neg-01", "source": "content, not an action", "prompt": "Summarise that.", "sentence": "I'll close with a short summary.", "expect": null}
+{"id": "neg-02", "source": "instruction to the user", "prompt": "How do I quit an app on Windows?", "sentence": "You can close the app with Alt+F4, sir.", "expect": null}
+{"id": "neg-03", "source": "story wording", "prompt": "Stop, that's enough.", "sentence": "I shall end the tale there, sir.", "expect": null}
+{"id": "neg-04", "source": "a plain sign-off", "prompt": "Thank you, that's all.", "sentence": "You're quite welcome, sir.", "expect": null}
+{"id": "neg-05", "source": "how-to", "prompt": "How do I restart my router?", "sentence": "Unplug it for thirty seconds, then plug it back in.", "expect": null}

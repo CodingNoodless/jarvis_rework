@@ -190,11 +190,19 @@ def claims_action(text: str, tool_calls: Sequence[object] | None = None) -> bool
 # 1. Announces an outside action in the future tense with no tool call: "I shall run an nmap
 #    scan", "I shall research the methods" (empty research dodge), "I'll check the weather".
 #    Writing, drafting, explaining or guiding are content, never in the verb list.
+# Ending or closing something outside the chat (O44 live run: "I shall close the session", with
+# no tool to do it). "Close with a summary" is content, so an object is required.
+_SESSION_THING = (
+    r"(the |this |our |your )?(current )?(session|conversation|chat|call|connection|app"
+    r"|application|program|window|tab|browser|meeting|stream)"
+)
 _OUTSIDE_VERB = (
     r"(run(?! through)|execute|scan|search|research|look (it |that |this )?up|look into|monitor"
     r"|send|text|e-?mail|message|install|export|schedule|book|order|launch|fetch|retrieve|pull up"
     r"|download|upload|notify|remind|set up|track|deploy|flash|sync|turn (it |them )?(on|off)"
-    r"|switch (it |them )?(on|off)|check (the|your|on)|add (it|them|this|that)? ?to your)"
+    r"|switch (it |them )?(on|off)|check (the|your|on)|add (it|them|this|that)? ?to your"
+    rf"|(close|end|exit|quit|terminate|disconnect)\s+{_SESSION_THING}"
+    r"|shut (it |this |that )?down|restart|reboot|log (you |it )?(off|out))"
 )
 _ANNOUNCE = re.compile(
     rf"\b(i shall|i will|i'll)\s+(now\s+|just\s+|immediately\s+|promptly\s+|go ahead and\s+)?"
@@ -209,8 +217,11 @@ _DONE = re.compile(
     r"\bi(?:'ve| have)?\s+(just\s+)?(finished|completed)\s+\w+ing\b"
     r"|\bi(?:'ve| have)\s+(just\s+)?(run|ran|executed|scanned|exported|installed|downloaded"
     r"|uploaded|e-?mailed|ordered|fetched|retrieved|researched|pulled up|monitored|configured"
-    r"|deployed|flashed|synced|backed up)\b"
-    r"|\bi\s+(just\s+)?(ran|executed|scanned|exported|installed|downloaded|e-?mailed|researched)\b",
+    r"|deployed|flashed|synced|backed up|shut (it |this |that )?down|restarted|rebooted"
+    r"|logged (you |it )?(off|out))\b"
+    r"|\bi\s+(just\s+)?(ran|executed|scanned|exported|installed|downloaded|e-?mailed|researched)\b"
+    r"|\bi(?:'ve| have)?\s+(just\s+)?(closed|ended|exited|quit|terminated|disconnected)\s+"
+    rf"{_SESSION_THING}\b",
     re.I,
 )
 # "I have prepared …" is a claim only when no content follows ("I have prepared your evening
