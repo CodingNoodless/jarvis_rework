@@ -91,8 +91,10 @@ async def build(
     speaker: Callable[[int], AudioSink] | None = None,
     on_state: Callable[[State], None] | None = None,
     on_text: Callable[[str, str], None] | None = None,
+    transcripts: bool = False,
 ) -> tuple[VoiceLoop, Callable[[], Any]]:
-    """The whole stack. `mic` / `speaker` replace the local devices (benchmarks, tests)."""
+    """The whole stack. `mic` / `speaker` replace the local devices (benchmarks, tests).
+    `transcripts`: log each turn to the conversation log (real use only, not benchmarks)."""
     from voice.stt_whisper import WhisperSTT, add_cuda_dlls
     from voice.tts_piper import PiperTTS
     from voice.vad_silero import SileroVAD
@@ -127,9 +129,7 @@ async def build(
           "number; facts answered locally)", flush=True)  # fmt: skip
     tools = [make_get_time(), make_calculate()]
     # owner, 2026-12-03: transcripts kept locally, the start of Phase 2's conversation log
-    talk_sink = (
-        JsonlSink(s.data_dir / "conversations", "conversation") if s.log_transcripts else None
-    )
+    talk_sink = JsonlSink(s.data_dir / "conversations", "conversation") if transcripts else None
     orch = Orchestrator(
         llm, tts, spk, Dispatcher(s.data_dir / "audit" / "actions.jsonl", tools),
         Conversation(persona),
@@ -193,8 +193,9 @@ async def amain(args: argparse.Namespace) -> int:
     def text(who: str, t: str) -> None:
         print(f"{who:>6}: {t}", flush=True)
 
-    loop, close = await build(s, args, on_state=state, on_text=text)
+    loop, close = await build(s, args, on_state=state, on_text=text, transcripts=s.log_transcripts)
     print('Say "hey jarvis". Ctrl+C to stop.', flush=True)
+    state(loop.state)  # the launcher's "ready" signal
     main_task = asyncio.current_task()
     if args.exit_on_stdin_eof and main_task is not None:
         watch_stdin(asyncio.get_running_loop(), main_task)
