@@ -911,6 +911,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 5. **Home screen:** Safari's Share button → **Add to Home Screen** → JARVIS.
 6. **First hold** asks for the microphone; allow it, then hold again to talk.
 - **2026-12-07:** step 1 is done (the PC is signed in as rohits-batcave). `setup-serve` stops at step 2: "HTTPS certificates are off for this tailnet." The iPhone (iphone171) was last seen in the tailnet 402 days ago, so the app needs to be opened and signed in.
+- **2026-12-07, later:** steps 1–3 are done. `setup-serve` now serves the page inside the tailnet only (no Funnel), and the iPhone is online. The page returns 200 over HTTPS; the first load took 35 s while the certificate was issued. Pairing (step 4) is next.
 - **Then:** I'll run `uv run python -m scripts.bench.phone_bench --via-tailscale` and add the number to the [report](benchmarks/2026-12-04-phone-web.md).
 
 ## O47 Route factual questions to the consultant?
