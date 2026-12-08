@@ -1058,3 +1058,20 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
      I'll also tune the wake threshold and the end-of-speech silence from your recordings, then merge `feat/voice-loop` if it is green.
 - **What is recorded:** the mic audio and JARVIS's output, under `D:\jarvis-data\bench\latency-<time>-glasses\`. They stay on this PC and are never committed.
+
+## O57 Desk mic (RODE) barely triggers JARVIS; the daily-use week has banked 0 days
+
+- **Opened:** 2026-12-07 · **Owner:** Rohit (10-second check), agent (fix) · **Status:** open
+- **Context:** [daily-use diagnosis](benchmarks/2026-12-07-daily-use-diagnosis.md) §2. On the RODE, the median wake score is 0.37, against 0.95 on the glasses, and 6 of 22 wakes heard speech. Dec 6–7: 0 completed turns. The noise floor of −90 dBFS suggests low gain.
+- **Needed from you:**
+  1. Run the mic check and speak "hey jarvis, what time is it" twice at your normal distance. Healthy: speech −35 to −15 dBFS, wake > 0.8, VAD > 0.9.
+  2. If it reads low, raise the RODE gain (RODE Central or Windows Sound → Recording → RODE NT-USB → Levels), then rerun.
+- **Then:** the daily-use week restarts the next morning.
+
+## O58 The EarPods output is held by another app
+
+- **Opened:** 2026-12-07 · **Owner:** Rohit · **Status:** open (2 minutes)
+- **Context:** [daily-use diagnosis](benchmarks/2026-12-07-daily-use-diagnosis.md) §1. The EarPods output fails on every Windows audio API with "device in use". Voicemeeter is the likely holder. Since `5014505`, the launcher falls back to the speakers instead of crash-looping, but the `rode + earpods` profile can't run until the device is freed.
+- **Needed from you:**
+  1. Remove the EarPods from Voicemeeter's hardware outputs (A1–A5), or close Voicemeeter while using JARVIS.
+  2. Quit and reopen JARVIS from the tray, so the launcher loads the fix.

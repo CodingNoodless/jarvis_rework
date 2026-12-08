@@ -1,7 +1,7 @@
 ---
 phase: 1
 phase_name: Voice core
-updated: 2026-12-03
+updated: 2026-12-07
 ---
 
 # Status: Phase 1, Voice core
@@ -77,6 +77,7 @@ report, a D-number or a commit. Open questions and owner tasks are in [OPEN.md](
 **2026-12-03 (D59, [glasses live report](benchmarks/2026-12-03-voice-live-glasses.md)):**
 - **Latency: met on the glasses.** Median 694 ms, p90 895 ms on the audio clock.
 - **Daily use: the launcher is built** (D61). The week starts the morning after it ships; the evidence is `python -m launcher.daily`.
+  - **2026-12-07: 0 usable days banked.** Dec 6–7 had 0 completed turns: the RODE desk mic barely triggers wake and VAD ([O57](OPEN.md#o57-desk-mic-rode-barely-triggers-jarvis-the-daily-use-week-has-banked-0-days)), and the EarPods crash loop was fixed in `5014505` ([diagnosis](benchmarks/2026-12-07-daily-use-diagnosis.md)). The week restarts once O57 is fixed.
 - **Refusals: the strict judged count** (D62). One final training round at the end of the week, then the judged check ([O52](OPEN.md#o52-the-final-phase-1-training-round-end-of-the-daily-use-week)).
 - **The path to the gate:** [O50](OPEN.md#o50-the-shortest-path-to-the-phase-1-exit-gate).
 
