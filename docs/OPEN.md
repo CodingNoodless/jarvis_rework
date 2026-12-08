@@ -1082,7 +1082,9 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O59 Phone transcription is much worse than at the PC
 
-- **Opened:** 2026-12-07 · **Owner:** Rohit (approve the diagnostic; 2 minutes of talking) · **Status:** open
+- **2026-12-07: approved → D67.** The diagnostic is live in jarvis-live (since 20:11, with the guard fix since 20:19). **Waiting on:** the owner reading the 5 test sentences on the phone.
+
+- **Opened:** 2026-12-07 · **Owner:** Rohit (read 5 sentences on the phone) · **Status:** approved (D67), diagnosis in progress
 - **Context:**
   - **Owner report:** release-to-first-audio is great, but transcription is poor on the phone.
   - **Phone transcripts:** short phrases are right; longer ones are garbled.
@@ -1100,7 +1102,9 @@ Every pending proposal, question or owner task, from the moment it comes up.
 
 ## O60 Invented actions in *stage directions* get past the claim guard
 
-- **Opened:** 2026-12-07 · **Owner:** Rohit (approve the fix) · **Status:** open
+- **Closed 2026-12-07 → D68.** Built and shipped in a narrower form than proposed: only acted-out tool actions are cut, never requested content ([report](benchmarks/2026-12-07-guard-stage-directions.md)).
+
+- **Opened:** 2026-12-07 · **Owner:** Rohit (approve the fix) · **Status:** done (D68)
 - **What happened** (phone, 19:58): asked to search the web, which isn't built yet, JARVIS replied with "\*Searching...\* \*Found: Fireworks displays in Fremont and San Francisco this evening. The main show begins at 8:00 PM…\*" and "\*Scuttling...\* \*Done.\*". These are invented results presented as real.
 - **What the guard did:**
   - It dropped the plain "I shall now search for fireworks…" (`announce`).
