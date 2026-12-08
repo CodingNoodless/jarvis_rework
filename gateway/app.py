@@ -62,7 +62,13 @@ def icon_png(size: int) -> bytes:
     return out.getvalue()
 
 
-def create_app(brain: Brain, pairing: Pairing, telemetry: Telemetry, max_tier: int = 1) -> FastAPI:
+def create_app(
+    brain: Brain,
+    pairing: Pairing,
+    telemetry: Telemetry,
+    max_tier: int = 1,
+    debug_dir: Path | None = None,
+) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.get("/")
@@ -129,7 +135,7 @@ def create_app(brain: Brain, pairing: Pairing, telemetry: Telemetry, max_tier: i
             await sock.close(4401)
             return
         telemetry.event("phone_connected", mic=str(hello.get("mic", ""))[:80])
-        session = PhoneSession(send, brain, telemetry)
+        session = PhoneSession(send, brain, telemetry, debug_dir)
         await send({"type": "ready", "device": device.name, "max_tier": max_tier})
         await session.state("idle")
         try:

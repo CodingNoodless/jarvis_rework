@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     gateway_enabled: bool = True
     gateway_port: int = 8765
     phone_max_tier: int = 1
+    # O59 diagnostic: save each phone utterance (16 kHz WAV + transcript) under
+    # <data_dir>/debug/phone/. Off by default; local only; delete after the diagnosis.
+    phone_debug_audio: bool = False
     daily_summary_at: str = "21:00"
 
     consultant_api_key: SecretStr | None = None

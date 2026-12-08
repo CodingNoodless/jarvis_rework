@@ -129,6 +129,7 @@
   async function openAudio() {
     const r = await audio.open();
     st.opened = true;
+    if (audio.info) send(Object.assign({ type: "audio_info" }, audio.info));
     ui.route.textContent = "Mic: " + r.mic + " · Output: " + r.output;
   }
   async function down(e) {

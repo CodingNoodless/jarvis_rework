@@ -199,7 +199,8 @@ async def start_gateway(
 
     pairing = Pairing(s.data_dir / "gateway" / "devices.json",
                       announce=lambda line: print(line, flush=True))  # fmt: skip
-    app = create_app(CoreBrain(stt, orch, s.phone_max_tier), pairing, tel, s.phone_max_tier)
+    debug = s.data_dir / "debug" / "phone" if s.phone_debug_audio else None
+    app = create_app(CoreBrain(stt, orch, s.phone_max_tier), pairing, tel, s.phone_max_tier, debug)
     gw = GatewayServer(app, "127.0.0.1", s.gateway_port)
     try:
         await gw.start()
