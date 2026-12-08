@@ -42,6 +42,12 @@
         });
         const track = this.stream.getAudioTracks()[0];
         this.micLabel = (track && track.label) || "microphone";
+        const ts = (track && track.getSettings && track.getSettings()) || {};
+        // O59: the rates and processing iOS actually applied, so a mismatch shows in the log
+        this.info = { ctx_rate: this.ctx.sampleRate, track_rate: ts.sampleRate || 0,
+          channels: ts.channelCount || 0, echo_cancellation: ts.echoCancellation,
+          noise_suppression: ts.noiseSuppression, auto_gain: ts.autoGainControl,
+          ua: navigator.userAgent.slice(0, 120) };
         const src = this.ctx.createMediaStreamSource(this.stream);
         if (this.ctx.audioWorklet) {
           if (!this._module) { await this.ctx.audioWorklet.addModule("/static/worklet.js"); this._module = true; }

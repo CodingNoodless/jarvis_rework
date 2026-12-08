@@ -10,6 +10,7 @@ Protocol (JSON text frames; audio as binary frames):
     {"type": "cancel"}                                    a tap too short to be speech
     {"type": "interrupt"}                                 stop JARVIS now (tap while it speaks)
     {"type": "metrics", "release_to_audio_ms": n, ...}   measured on the phone
+    {"type": "audio_info", "ctx_rate": n, "track_rate": n, ...}   what iOS applied (O59)
     {"type": "ping"}
 
   Core → phone
@@ -31,7 +32,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
+import wave
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any, Protocol
 
 from core.interfaces.types import AudioFrame
@@ -108,9 +112,29 @@ class PhoneSink:
         return self._first
 
 
+def save_utterance(folder: Path, pcm16k: bytes, text: str) -> Path:
+    """O59 diagnostic: one phone utterance as 16 kHz WAV, with what STT heard beside it."""
+    folder.mkdir(parents=True, exist_ok=True)
+    stem = folder / time.strftime("%Y%m%d-%H%M%S")
+    n = 0
+    while stem.with_name(f"{stem.name}-{n}.wav").exists():
+        n += 1
+    path = stem.with_name(f"{stem.name}-{n}.wav")
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(pcm16k)
+    path.with_suffix(".txt").write_text(text, encoding="utf-8")
+    return path
+
+
 class PhoneSession:
-    def __init__(self, send: Send, brain: Brain, telemetry: Telemetry) -> None:
+    def __init__(
+        self, send: Send, brain: Brain, telemetry: Telemetry, debug_dir: Path | None = None
+    ) -> None:
         self.send = send
+        self.debug_dir = debug_dir  # O59: keep each utterance's audio here (off unless set)
         self.brain = brain
         self.telemetry = telemetry
         self.buf = bytearray()
@@ -148,6 +172,10 @@ class PhoneSession:
                 t = now_ms()
                 self.telemetry.record("phone_release_to_audio", t - float(ms), t,
                                       turn=str(msg.get("turn", "")))  # fmt: skip
+        elif kind == "audio_info":
+            info = {k: v if isinstance(v, int | float | bool) else str(v)[:120]
+                    for k, v in msg.items() if k != "type" and v is not None}  # fmt: skip
+            self.telemetry.event("phone_audio_info", **info)
         elif kind == "ping":
             await self.send({"type": "pong"})
 
@@ -187,6 +215,8 @@ class PhoneSession:
         try:
             with self.telemetry.span("phone_stt", audio_ms=len(pcm) // 32):
                 text = await self.brain.transcribe(pcm)
+            if self.debug_dir is not None:
+                await asyncio.to_thread(save_utterance, self.debug_dir, pcm, text)
             await self.send({"type": "transcript", "text": text})
             if not text.strip():
                 await self.send({"type": "reply", "turn": "", "text": "", "display": ""})

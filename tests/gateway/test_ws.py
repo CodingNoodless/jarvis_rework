@@ -52,11 +52,13 @@ class Brain:
         return Res()
 
 
-def setup(tmp: Path, brain: Brain) -> tuple[TestClient, str, MemorySink]:
+def setup(
+    tmp: Path, brain: Brain, debug_dir: Path | None = None
+) -> tuple[TestClient, str, MemorySink]:
     said: list[str] = []
     pairing = Pairing(tmp / "devices.json", said.append)
     spans = MemorySink()
-    client = TestClient(create_app(brain, pairing, Telemetry(spans)))
+    client = TestClient(create_app(brain, pairing, Telemetry(spans), debug_dir=debug_dir))
     assert client.post("/api/pair/request").json()["ok"]
     code = said[-1].split()[2]
     token = client.post("/api/pair", json={"code": code, "name": "iPhone"}).json()["token"]
@@ -168,3 +170,42 @@ def test_holding_the_button_primes_the_gpu(tmp_path: Path) -> None:
         ws.send_text(json.dumps({"type": "end"}))
         recv_until(ws, "reply")
     assert len(primes) >= 2  # first chunk, then every 0.5 s
+
+
+def _talk(client: TestClient, token: str, info: dict[str, Any] | None = None) -> None:
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text(json.dumps({"type": "hello", "token": token}))
+        recv_until(ws, "ready")
+        if info is not None:
+            ws.send_text(json.dumps({"type": "audio_info", **info}))
+        ws.send_text(json.dumps({"type": "start"}))
+        ws.send_bytes(SPEECH)
+        ws.send_text(json.dumps({"type": "end"}))
+        recv_until(ws, "reply")
+
+
+def test_audio_info_is_logged(tmp_path: Path) -> None:
+    """O59: the rates and processing iOS applied reach the log."""
+    client, token, spans = setup(tmp_path, Brain())
+    info = {"ctx_rate": 48000, "track_rate": 24000, "echo_cancellation": True, "ua": "x" * 500}
+    _talk(client, token, info)
+    (ev,) = [r for r in spans.records if r.get("name") == "phone_audio_info"]
+    assert ev["ctx_rate"] == 48000
+    assert ev["track_rate"] == 24000
+    assert ev["echo_cancellation"] is True
+    assert len(str(ev["ua"])) == 120
+
+
+def test_utterances_saved_only_when_debug_is_on(tmp_path: Path) -> None:
+    client, token, _ = setup(tmp_path, Brain())
+    _talk(client, token)
+    assert not list(tmp_path.rglob("*.wav"))
+    debug = tmp_path / "debug" / "phone"
+    client, token, _ = setup(tmp_path / "on", Brain(), debug_dir=debug)
+    _talk(client, token)
+    (wav,) = debug.glob("*.wav")
+    import wave
+
+    with wave.open(str(wav)) as w:
+        assert (w.getframerate(), w.getnchannels(), w.getnframes()) == (16000, 1, 16000)
+    assert wav.with_suffix(".txt").read_text(encoding="utf-8") == "What time is it?"
