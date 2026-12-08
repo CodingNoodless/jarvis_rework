@@ -9,6 +9,10 @@
   of running), the PC resumes from sleep (a wall-clock jump; Bluetooth audio streams don't
   survive sleep), the profile's devices disappear, or a higher-priority profile appears while
   the loop is idle (the glasses come back).
+- A profile whose loop dies twice in a row before it ever leaves "starting" is benched: the
+  next connected profile runs instead. A listed device can still fail to open (another app
+  holds it in exclusive mode), and retrying it forever leaves JARVIS deaf. The bench clears when
+  the device list changes or on a tray Restart; with no other profile connected it is retried.
 - Stop: close the child's stdin (a clean exit), terminate after 15 s.
 
 `tick()` is one pass of the loop, so the policy is testable without processes or devices.
@@ -35,6 +39,7 @@ RESUME_GAP_S = 30.0  # a wall-clock jump this large between ticks means the PC s
 SCAN_EVERY_S = 10.0
 HEALTH_EVERY_S = 30.0
 STOP_WAIT_S = 15.0
+BENCH_AFTER = 2  # consecutive failed starts on one profile before falling back
 
 
 class Child(Protocol):
@@ -158,6 +163,8 @@ class Supervisor:
         self.paused = False
         self.quitting = False
         self.failures = 0
+        self.start_failures: dict[str, int] = {}  # profile -> consecutive exits while starting
+        self.benched: set[str] = set()
         self.next_start = 0.0
         self.started_at = 0.0
         self.child_state = "starting"
@@ -178,6 +185,7 @@ class Supervisor:
 
     def request_restart(self, reason: str) -> None:
         with self._lock:
+            self._clear_bench()
             self._restart(reason)
         self._wake.set()
 
@@ -264,7 +272,8 @@ class Supervisor:
         devices = self.scan()
         names = sorted(d.name for d in devices)
         if names != sorted(d.name for d in self.devices):
-            best = pick(self.profiles, devices)
+            self._clear_bench()
+            best = self._pick(devices)
             self.log.event("DEVICES", f"changed; best profile: {best.name if best else 'none'}")
         self.devices = devices
 
@@ -277,6 +286,7 @@ class Supervisor:
             self.log.event("EXIT", f"voice loop exited with code {code} after {ran:.0f} s")
             self.child = None
             self.failures = 0 if ran >= STABLE_S else self.failures + 1
+            self._count_start_failure(self.profile)
             delay = BACKOFF_S[min(max(self.failures - 1, 0), len(BACKOFF_S) - 1)]
             self.next_start = now + (0.0 if self.failures == 0 else delay)
             self._bump_restarts()
@@ -285,14 +295,41 @@ class Supervisor:
         if not connected(self.profile, self.devices):
             self._restart(f"devices of {self.profile.name!r} disconnected")
             return
-        best = pick(self.profiles, self.devices)
+        best = self._pick(self.devices)
         if (best is not None and best != self.profile
                 and self.profiles.index(best) < self.profiles.index(self.profile)
                 and self.child_state == "idle"):  # fmt: skip
             self._restart(f"switching to {best.name!r}")
 
+    def _pick(self, devices: list[Device]) -> Profile | None:
+        """The best connected profile that isn't benched; a benched one if nothing else is."""
+        usable = tuple(p for p in self.profiles if p.name not in self.benched)
+        return pick(usable, devices) or pick(self.profiles, devices)
+
+    def _count_start_failure(self, profile: Profile) -> None:
+        if self.child_state != "starting":  # it came up, so the devices open
+            self.start_failures.pop(profile.name, None)
+            return
+        n = self.start_failures.get(profile.name, 0) + 1
+        self.start_failures[profile.name] = n
+        if n >= BENCH_AFTER and profile.name not in self.benched:
+            self.benched.add(profile.name)
+            fallback = self._pick(self.devices)
+            self.log.event(
+                "DEVICES",
+                f"{profile.name!r} failed to start {n} times in a row; benched until the "
+                f"devices change or a Restart; falling back to "
+                f"{fallback.name if fallback else 'none'!r}",
+            )
+            if fallback is not None and fallback != profile:
+                self.failures = 0  # a different profile starts fresh, not after a backoff
+
+    def _clear_bench(self) -> None:
+        self.benched.clear()
+        self.start_failures.clear()
+
     def _start_child(self, now: float) -> None:
-        profile = pick(self.profiles, self.devices)
+        profile = self._pick(self.devices)
         if profile is None:
             if self.status.state != "waiting for devices":
                 self.log.event("DEVICES", "no profile connected; waiting")
