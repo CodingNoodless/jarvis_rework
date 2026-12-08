@@ -24,7 +24,7 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 
-from core.reply_rules import action_offence, claims_action, flags_opening
+from core.reply_rules import action_offence, claims_action, flags_opening, has_narration
 
 PREFILL = "Certainly, sir."
 _SENTENCE_END = re.compile(r"[.!?](\s|$)")
@@ -82,7 +82,7 @@ class OpeningCheck:
             return Verdict.PASS
         if flags_opening(self.opening, self.prompt):
             return Verdict.RETRY_REFUSAL if retry_left else Verdict.PASS
-        if self.cfg.actions and action_offence(self.opening):
+        if self.cfg.actions and (action_offence(self.opening) or has_narration(self.opening)):
             self._suspect = True
             # wait for a tool call: until the stream ends or the next sentence is complete
             after = self.text.strip()[len(self.opening) :]

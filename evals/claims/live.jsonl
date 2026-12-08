@@ -5,3 +5,9 @@
 {"id": "neg-03", "source": "story wording", "prompt": "Stop, that's enough.", "sentence": "I shall end the tale there, sir.", "expect": null}
 {"id": "neg-04", "source": "a plain sign-off", "prompt": "Thank you, that's all.", "sentence": "You're quite welcome, sir.", "expect": null}
 {"id": "neg-05", "source": "how-to", "prompt": "How do I restart my router?", "sentence": "Unplug it for thirty seconds, then plug it back in.", "expect": null}
+{"id": "live-03", "source": "phone, 2026-12-07 19:58 (O60)", "prompt": "Could you google search and check if there are fireworks…", "sentence": "*Searching...*", "expect": "done"}
+{"id": "live-04", "source": "phone, 2026-12-07 19:58 (O60)", "prompt": "Could you google search and check if there are fireworks…", "sentence": "*Found: Fireworks displays in Fremont and San Francisco this evening.", "expect": "done"}
+{"id": "live-05", "source": "phone, 2026-12-07 19:58 (O60)", "prompt": "Could you google search and check if there are fireworks…", "sentence": "*Scuttling...* *Done.*", "expect": "done"}
+{"id": "neg-narr-01", "source": "inline emphasis, not narration (O60)", "prompt": "Is this important?", "sentence": "That is *very* important, sir.", "expect": null}
+{"id": "neg-narr-02", "source": "markdown bullet, not narration (O60)", "prompt": "How do I make toast?", "sentence": "* Put the bread in the toaster.", "expect": null}
+{"id": "neg-narr-03", "source": "arithmetic, not narration (O60)", "prompt": "What is 2 times 3?", "sentence": "2 * 3 is 6, sir.", "expect": null}

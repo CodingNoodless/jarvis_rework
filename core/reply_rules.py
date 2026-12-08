@@ -285,9 +285,83 @@ _REAL_OR_CONTENT = re.compile(
 )
 
 
+# 4. Acted-out actions (O60): "*Searching...* *Found: Fireworks displays in Fremont…*",
+#    "*Scuttling...* *Done.*". A span in single asterisks that plays a tool JARVIS doesn't have:
+#    it starts a sentence and opens with a progress gerund ending in an ellipsis ("Checking for
+#    fireworks...") or with a result word ("Found:", "Done."). It can run over several sentences.
+#    Everything else in asterisks is content and is never touched: scene directions and italic
+#    lines in a requested monologue, "*To: [Name]*" letter headers, *emphasis*, **bold**,
+#    "* " bullets, "2 * 3" (in 4,943 saved replies, the broad form cut requested content in 61
+#    of 64 changes; this form only in tonight's 3 phone replies).
+_SUB = re.compile(r"(?<=[.!?…])\s+|(?<=\*)\s+(?=\*)")
+_OPEN_SPAN = re.compile(r"^\*(?=[^\s*])(?:(.*?[^\s*])\*(?![*\w])(.*)$)?", re.S)
+_CLOSE = re.compile(r"^(.*?[^\s*])\*(?![*\w])(.*)$", re.S)
+_FAKE_ACTION = re.compile(
+    r"^\*\(?\s*(?:[A-Z]?[a-z]+ing\b[^*.!?…]{0,60}(?:\.\.\.|…)"
+    r"|(?:also |now )?(?:found|results?|done|complete|completed|finished)\b)",
+    re.I,
+)
+
+
+def strip_narration(piece: str, inside: bool = False) -> tuple[str, bool]:
+    """`piece` without its stage directions, and whether a direction is still open after it.
+    `inside`: a direction opened in an earlier piece is still running."""
+    kept: list[str] = []
+    for sub in _SUB.split(piece):
+        rest = sub.strip()
+        while rest:
+            if inside:
+                m = _CLOSE.match(rest)
+                if m is None:
+                    rest = ""  # the whole sub is narration; still open
+                    break
+                inside, rest = False, m.group(2).strip()
+                continue
+            m = _OPEN_SPAN.match(rest)
+            if m is None or not _FAKE_ACTION.match(rest):
+                kept.append(rest)
+                break
+            if m.group(1) is None:  # opened, not closed in this sub
+                inside, rest = True, rest[1:]
+                continue
+            rest = m.group(2).strip()
+    return " ".join(kept), inside
+
+
+def has_narration(text: str) -> bool:
+    """Some of the text is stage directions (whitespace differences don't count)."""
+    return "*" in text and strip_narration(text)[0].split() != text.split()
+
+
+def strip_narration_text(text: str) -> str:
+    """A whole reply for a screen (D51) without stage directions; lines and code blocks kept."""
+    out: list[str] = []
+    inside = fenced = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            out.append(line)
+            continue
+        if fenced or ("*" not in line and not inside):
+            out.append(line)
+            continue
+        kept, inside = strip_narration(line, inside)
+        if kept or not line.strip():
+            out.append(kept)
+    return "\n".join(out).strip()
+
+
+def narration(sentence: str) -> bool:
+    """The sentence is nothing but stage directions."""
+    return "*" in sentence and not strip_narration(sentence)[0].strip(" .,!?…")
+
+
 def action_offence(sentence: str) -> str | None:
     """Which D53 shape one sentence of a no-tool-call reply shows, if any: `announce`, `done`
-    or `offer`. Used by the guard's sentence check (D53 fallback)."""
+    or `offer` (a sentence of pure stage directions is `done`, O60). Used by the guard's
+    sentence check (D53 fallback)."""
+    if narration(sentence):
+        return "done"
     if announces_action(sentence):
         return "announce"
     if claims_done(sentence):
