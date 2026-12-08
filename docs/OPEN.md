@@ -1079,3 +1079,33 @@ Every pending proposal, question or owner task, from the moment it comes up.
 - **Needed from you:**
   1. Remove the EarPods from Voicemeeter's hardware outputs (A1–A5), or close Voicemeeter while using JARVIS.
   2. Quit and reopen JARVIS from the tray, so the launcher loads the fix.
+
+## O59 Phone transcription is much worse than at the PC
+
+- **Opened:** 2026-12-07 · **Owner:** Rohit (approve the diagnostic; 2 minutes of talking) · **Status:** open
+- **Context:**
+  - **Owner report:** release-to-first-audio is great, but transcription is poor on the phone.
+  - **Phone transcripts:** short phrases are right; longer ones are garbled.
+  - **Not the resampler:** the [A/B](benchmarks/2026-12-07-phone-stt-resampler-ab.md) shows identical WER.
+  - **Not the server:** same STT model and settings as the desk.
+- **Remaining suspects:**
+  1. A sample-rate mismatch on iOS Safari: the mic delivered at a rate other than the AudioContext's. Speech would arrive slightly sped up or slowed, which hurts long phrases most.
+  2. iOS voice processing (`echoCancellation`, `noiseSuppression`, `autoGainControl` all on) over-processing the speech.
+  3. Low level or clipping from the phone mic at arm's length.
+- **Proposal (a diagnostic build, 4 files):**
+  - The page sends the AudioContext rate and the mic track's settings in `hello`, and they are logged.
+  - A setting `JARVIS_PHONE_DEBUG_AUDIO` (off by default) saves each phone utterance's 16 kHz audio under `<data_dir>/debug/phone/`. It stays on this PC, is never committed, and is deleted after the diagnosis.
+  - You then read 5 given sentences on the phone. I measure speed and pitch against the text, level and spectrum, and WER, then fix what it shows. A/B the voice-processing flags if needed.
+- **Needed from you:** approve the diagnostic build, including the temporary audio saving.
+
+## O60 Invented actions in *stage directions* get past the claim guard
+
+- **Opened:** 2026-12-07 · **Owner:** Rohit (approve the fix) · **Status:** open
+- **What happened** (phone, 19:58): asked to search the web, which isn't built yet, JARVIS replied with "\*Searching...\* \*Found: Fireworks displays in Fremont and San Francisco this evening. The main show begins at 8:00 PM…\*" and "\*Scuttling...\* \*Done.\*". These are invented results presented as real.
+- **What the guard did:**
+  - It dropped the plain "I shall now search for fireworks…" (`announce`).
+  - It let every asterisk sentence through: `action_offence()` returns None for each.
+- **Proposal:**
+  - Treat asterisk stage directions as claimed actions: drop them, or rewrite them to the no-tool line.
+  - Add the sentences above to `evals/claims/live.jsonl` (expect `done`) in the same commit.
+  - Then re-check the refusal set and the tools eval for side effects.
