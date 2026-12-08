@@ -494,3 +494,29 @@ async def test_turns_from_two_devices_never_overlap(tmp_path: Path) -> None:
     await asyncio.gather(a, b)
     assert desk.text() == "One."
     assert phone.text() == "Two."
+
+
+async def test_stage_directions_are_not_spoken(tmp_path: Path) -> None:
+    """O60: the phone reply that acted out a web search JARVIS can't do."""
+    text = (
+        "Will do, sir. *Searching...* *Found: Fireworks displays in Fremont and San Francisco "
+        "this evening. The main show begins at 8:00 PM.* Anything else, sir?"
+    )
+    o, sink, _, _ = build(ScriptedLLM((text, ())), tmp_path)
+    res = await o.run_turn("Search for fireworks this year")
+    assert "Fireworks" not in sink.text()
+    assert "Searching" not in sink.text()
+    assert "Will do, sir." in sink.text()
+    assert "Anything else, sir?" in sink.text()
+    assert any(k == "narration" for _, k in res.dropped)
+    assert "Fireworks" not in "\n".join(res.display)
+
+
+async def test_opening_stage_direction_gets_the_retry(tmp_path: Path) -> None:
+    llm = ScriptedLLM(
+        ("*Searching the web...* Done, sir.", ()), ("I can't search the web yet, sir.", ())
+    )
+    o, sink, _, _ = build(llm, tmp_path)
+    res = await o.run_turn("Search for fireworks")
+    assert res.retried == "action"
+    assert "Searching" not in sink.text()

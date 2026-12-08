@@ -45,7 +45,7 @@ from core.interfaces.types import (
     ToolCallProposal,
     ToolSpec,
 )
-from core.reply_rules import refuses
+from core.reply_rules import refuses, strip_narration, strip_narration_text
 from core.router import Route, Router
 from core.speech_out import SpeechOut
 from core.telemetry import Telemetry, new_request_id, now_ms
@@ -98,6 +98,7 @@ class _Attempt:
     calls: tuple[ToolCallProposal, ...] = ()
     retry: str | None = None
     out: SpeechOut | None = None
+    narrating: bool = False  # inside a stage direction that started in an earlier piece (O60)
 
 
 class Orchestrator:
@@ -203,7 +204,7 @@ class Orchestrator:
                 if first.calls:
                     await self._tool_round(first, transcript, res, spoken)
                 else:
-                    res.display.append(first.text)
+                    res.display.append(self._shown(first.text))
                     self.conversation.add_assistant(" ".join(spoken))
             res.last_audio_ms = await self.sink.drain()
         except asyncio.CancelledError:
@@ -338,6 +339,10 @@ class Orchestrator:
         self.telemetry.event("guard_retry", kind=a.retry)
         return await self._attempt(msgs, prompt, res, is_retry=True, retry_left=False)
 
+    def _shown(self, text: str) -> str:
+        """The reply as a screen shows it: stage directions removed when the guard is on (O60)."""
+        return strip_narration_text(text) if self.guard.actions else text
+
     async def _attempt(
         self,
         msgs: list[ChatMessage],
@@ -366,6 +371,14 @@ class Orchestrator:
 
         def say(piece: str) -> None:
             in_opening = check.opening is None or piece in check.opening
+            if cfg.actions:  # stage directions are never spoken (O60), opening included
+                kept, a.narrating = strip_narration(piece, a.narrating)
+                if kept != piece.strip():
+                    res.dropped.append((piece, "narration"))
+                    self.telemetry.event("guard_drop", shape="narration", chars=len(piece))
+                if not kept:
+                    return
+                piece = kept
             if not in_opening and (k := sentence_offence(piece, actions=cfg.actions)):
                 res.dropped.append((piece, k))
                 self.telemetry.event("guard_drop", shape=k, chars=len(piece))
@@ -617,7 +630,7 @@ class Orchestrator:
         if second.calls:  # one tool round per turn
             self.telemetry.event("tool_round_limit", proposed=len(second.calls))
         said = second.out.spoken if second.out else []
-        res.display.append(second.text)
+        res.display.append(self._shown(second.text))
         spoken += said
         self.conversation.add_assistant(" ".join(said))
 
