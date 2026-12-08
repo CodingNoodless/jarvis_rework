@@ -162,3 +162,72 @@ def test_pairing_code_line_becomes_a_notice(tmp_path: Path) -> None:
     w.on_line("PAIRING CODE 123456 (for the JARVIS phone page; expires in 10 minutes)")
     w.on_line("phone gateway: http://127.0.0.1:8765")
     assert notices == ["PAIRING CODE 123456 (for the JARVIS phone page; expires in 10 minutes)"]
+
+
+def _fail_while_starting(w: World) -> None:
+    w.children[-1][1].code = 1
+    w.step()
+
+
+def test_profile_that_cannot_open_is_benched_and_falls_back(tmp_path: Path) -> None:
+    """2026-12-07: the EarPods output was listed but held exclusively by another app; the loop
+    died opening it every 2 minutes for an hour instead of falling back to the speakers."""
+    w = World(tmp_path, RODE + EARPODS)
+    w.step()
+    _fail_while_starting(w)
+    w.step(6)  # first failure: same profile after the 5 s backoff
+    assert [p.name for p, _ in w.children] == ["rode + earpods"] * 2
+    _fail_while_starting(w)
+    w.step()  # second failure: benched, the next profile starts with no backoff
+    assert [p.name for p, _ in w.children][-1] == "speakers"
+    assert "benched" in w.log()
+    w.on_line("[idle]")
+    w.step(11)
+    assert [p.name for p, _ in w.children][-1] == "speakers"  # no switch back while benched
+
+
+def test_bench_clears_when_devices_change(tmp_path: Path) -> None:
+    w = World(tmp_path, RODE + EARPODS)
+    w.step()
+    for _ in range(2):
+        _fail_while_starting(w)
+        w.step(6)
+    assert [p.name for p, _ in w.children][-1] == "speakers"
+    w.devices = RODE  # unplugged ...
+    w.step(11)
+    w.devices = RODE + EARPODS  # ... and back: worth another try
+    w.on_line("[idle]")
+    w.step(11)
+    w.step()
+    assert [p.name for p, _ in w.children][-1] == "rode + earpods"
+
+
+def test_restart_from_tray_clears_the_bench(tmp_path: Path) -> None:
+    w = World(tmp_path, RODE + EARPODS)
+    w.step()
+    for _ in range(2):
+        _fail_while_starting(w)
+        w.step(6)
+    w.sup.request_restart("tray")
+    w.step()
+    assert [p.name for p, _ in w.children][-1] == "rode + earpods"
+
+
+def test_a_profile_that_started_once_is_not_benched(tmp_path: Path) -> None:
+    w = World(tmp_path, RODE + EARPODS)
+    w.step()
+    for _ in range(3):
+        w.on_line("[idle]")  # it came up, then crashed later: an ordinary crash, not a bad device
+        w.children[-1][1].code = 1
+        w.step()
+        w.step(130)
+    assert {p.name for p, _ in w.children} == {"rode + earpods"}
+
+
+def test_only_profile_failing_is_still_retried(tmp_path: Path) -> None:
+    w = World(tmp_path, RODE)
+    w.step()
+    for _ in range(3):
+        _fail_while_starting(w)
+        w.step(130)
+    assert [p.name for p, _ in w.children] == ["speakers"] * 4
