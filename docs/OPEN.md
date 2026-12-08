@@ -910,6 +910,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 4. **On the iPhone:** Tailscale app on, then open that URL in Safari. Tap **Show code on PC**, type the 6-digit code from the PC's notification, then tap **Pair**.
 5. **Home screen:** Safari's Share button → **Add to Home Screen** → JARVIS.
 6. **First hold** asks for the microphone; allow it, then hold again to talk.
+- **2026-12-07:** step 1 is done (the PC is signed in as rohits-batcave). `setup-serve` stops at step 2: "HTTPS certificates are off for this tailnet." The iPhone (iphone171) was last seen in the tailnet 402 days ago, so the app needs to be opened and signed in.
 - **Then:** I'll run `uv run python -m scripts.bench.phone_bench --via-tailscale` and add the number to the [report](benchmarks/2026-12-04-phone-web.md).
 
 ## O47 Route factual questions to the consultant?
