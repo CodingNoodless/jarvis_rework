@@ -41,6 +41,9 @@ def icon_image(state: str) -> Any:
     return img
 
 
+QUIT_GRACE_S = 5.0  # after Quit, the process exits within this even if the tray loop hangs
+
+
 def single_instance() -> bool:
     """False if another launcher is running (a named mutex)."""
     import ctypes
@@ -126,8 +129,16 @@ class Tray:
         self.log.event("SETTINGS", f"start with Windows {'on' if on else 'off'}")
 
     def _quit(self) -> None:
-        self.sup.quit()
-        self.icon.stop()
+        # 2026-12-07: icon.stop() once left the tray loop running after a quit; the live process
+        # kept the single-instance mutex, so every relaunch exited silently. Force the exit.
+        timer = threading.Timer(QUIT_GRACE_S, os._exit, args=(0,))
+        timer.daemon = True
+        timer.start()
+        try:
+            self.sup.quit()
+        finally:
+            self.log.event("STOP", "launcher quitting")
+            self.icon.stop()
 
     def _evening(self) -> None:
         """Post the daily summary once a day at JARVIS_DAILY_SUMMARY_AT (local time)."""
