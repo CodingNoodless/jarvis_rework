@@ -1071,6 +1071,7 @@ Every pending proposal, question or owner task, from the moment it comes up.
 ## O58 The EarPods output is held by another app
 
 - **Opened:** 2026-12-07 · **Owner:** Rohit · **Status:** open (2 minutes)
+- **2026-12-07, owner's choice:** JARVIS's output goes through Voicemeeter instead. jarvis-live `.env` sets `JARVIS_AUDIO_PROFILES` to glasses → **`rode + voicemeeter`** (out `Voicemeeter Input (VB-Audio Voicemeeter VAIO)`, barge-in `wake`) → `rode + wh-1000xm5` → speakers. The device opens at the TTS rate, and the launcher picks it with today's devices. The Voicemeeter device is always listed, so the XM5 and speaker profiles now run only if it disappears. If the Voicemeeter app is closed, JARVIS plays into nothing. Step 1 below is no longer needed; step 2 still is.
 - **Context:** [daily-use diagnosis](benchmarks/2026-12-07-daily-use-diagnosis.md) §1. The EarPods output fails on every Windows audio API with "device in use". Voicemeeter is the likely holder. Since `5014505`, the launcher falls back to the speakers instead of crash-looping, but the `rode + earpods` profile can't run until the device is freed.
 - **Needed from you:**
   1. Remove the EarPods from Voicemeeter's hardware outputs (A1–A5), or close Voicemeeter while using JARVIS.
